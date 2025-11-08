@@ -1,0 +1,31 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Fonts: Chinese PingFang, English/Numbers Roboto fallback */
+:root {
+  --primary: #5AB4C5;
+}
+
+html, body, #root {
+  height: 100%;
+}
+
+body {
+  @apply bg-white text-black;
+  font-family: "Roboto", "PingFang TC", "PingFang SC", -apple-system, "Noto Sans TC", "Microsoft JhengHei", "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+}
+
+.font-roboto {
+  font-family: "Roboto", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+}
+
+/* Safe areas for mobile */
+.safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.safe-top {
+  padding-top: env(safe-area-inset-top);
+}
+
+
