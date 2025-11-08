@@ -11,6 +11,7 @@ from database import (
     increment_alighting,
     get_route_demands,
     delete_driver_route,
+    reset_stop_counts,
 )
 
 app = FastAPI()
@@ -139,6 +140,22 @@ async def delete_driver(plate: str) -> Response:
         raise HTTPException(status_code=404, detail="Bus not found")
 
     return Response(status_code=204)
+
+
+@app.post("/api/driver/reset_counts/")
+async def reset_driver_counts(plate: str, stop_id: int) -> Response:
+    normalized_plate = _normalize_plate(plate)
+    record = get_driver_route_by_plate(normalized_plate)
+
+    if record is None:
+        raise HTTPException(status_code=404, detail="Bus not found")
+
+    try:
+        reset_stop_counts(record["route_id"], record["gb"], stop_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail="Stop not found") from exc
+
+    return Response(status_code=200)
 
 
 @app.get("/api/route_demand/", response_model=RouteDemandResponse)

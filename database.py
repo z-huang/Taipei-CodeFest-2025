@@ -223,3 +223,23 @@ def get_route_demands(route_id: str, gb: int) -> List[StopDemandRecord]:
         )
         for row in rows
     ]
+
+
+def reset_stop_counts(route_id: str, gb: int, stop_index: int) -> None:
+    """Reset both board and alight counts for a specific route stop."""
+    timestamp = datetime.utcnow().isoformat()
+    with _get_connection() as conn:
+        cursor = conn.execute(
+            """
+            UPDATE route_stop_demands
+            SET board_count = 0,
+                alight_count = 0,
+                updated_at = ?
+            WHERE route_id = ? AND gb = ? AND stop_index = ?
+            """,
+            (timestamp, route_id, gb, stop_index),
+        )
+        conn.commit()
+
+    if cursor.rowcount == 0:
+        raise LookupError("stop not found for given route")
