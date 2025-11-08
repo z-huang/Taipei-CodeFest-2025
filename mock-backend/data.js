@@ -23,4 +23,15 @@ export const plates = {
   'ZZZ999': { plate_id: 'ZZZ999', route_id: '0200000200', gb: 1 }
 };
 
+// Generate ETA samples per route/direction to match stop_list length.
+// Pattern repeats to fill length for predictable demo values.
+const ETA_PATTERN = [-1, -1, 5, 7, 1, -1, 3];
+export const etasByIdGb = Object.fromEntries(
+  Object.entries(routesByIdGb).map(([key, route]) => {
+    const stopCount = route.stop_list?.length || 0;
+    const eta = Array.from({ length: stopCount }, (_, i) => ETA_PATTERN[i % ETA_PATTERN.length]);
+    return [key, eta];
+  })
+);
+
 

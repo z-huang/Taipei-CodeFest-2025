@@ -1,6 +1,6 @@
 import express from 'express';
 import cors from 'cors';
-import { routesByIdGb, plates } from './data.js';
+import { routesByIdGb, plates, etasByIdGb } from './data.js';
 
 const app = express();
 const PORT = process.env.PORT ? Number(process.env.PORT) : 3000;
@@ -93,6 +93,33 @@ app.post('/api/passenger/alight/', (req, res) => {
     return res.status(404).json({ message: 'stop_id not found' });
   }
   return res.status(200).json({ status: 'ok', action: 'alight', plate: key, stop_id });
+});
+
+// GET /api/route_info/eta/?route_id=&gb=
+app.get('/api/route_info/eta/', (req, res) => {
+  const route_id = String(req.query.route_id || '');
+  const gb = Number(req.query.gb);
+  if (!route_id || !Number.isFinite(gb)) {
+    return res.status(400).json({ message: 'missing route_id or gb' });
+  }
+  const key = `${route_id}:${gb}`;
+  const route = routesByIdGb[key];
+  if (!route) {
+    return res.status(404).json({ message: 'route not found' });
+  }
+  const stopCount = route.stop_list?.length || 0;
+  let eta = etasByIdGb[key];
+  if (!Array.isArray(eta)) {
+    eta = Array.from({ length: stopCount }, () => -1);
+  } else if (eta.length !== stopCount) {
+    // Normalize to stop_list length
+    if (eta.length < stopCount) {
+      eta = eta.concat(Array.from({ length: stopCount - eta.length }, () => -1));
+    } else {
+      eta = eta.slice(0, stopCount);
+    }
+  }
+  return res.json({ route_id, gb, eta });
 });
 
 app.use((err, _req, res, _next) => {

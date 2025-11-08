@@ -21,6 +21,7 @@ Server will listen on `http://localhost:3000`.
 ### Endpoints
 - `GET /api/route_info/?route_id=&gb=`
 - `GET /api/route_info/plate/?plate=`
+- `GET /api/route_info/eta/?route_id=&gb=`
 - `POST /api/passenger/board/?route_id=&gb=&stop_id=`
 - `POST /api/passenger/alight/?plate=&stop_id=`
 
