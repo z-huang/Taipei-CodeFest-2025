@@ -1,11 +1,43 @@
 from fastapi import FastAPI, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
+from contextlib import asynccontextmanager
+import threading
+import time
 
 from data import get_route
 from models import *
 from database import DriverRoutesDB
+from utils import normalize_plate
 
-app = FastAPI()
+db: DriverRoutesDB
+
+def background_task():
+    while True:
+        try:
+            active_routes = db.get_active_routes()
+            for route_id, gb in active_routes:
+                route = get_route(route_id, gb)
+                print(f"Updated route: {route.name} ({route_id}, {gb}), buses: {len(route.buses)}")
+                for bus in route.buses:
+                    if bus.on_station:
+                        demand = db.query_route_demand(route_id, gb, bus.station_idx)
+                        if demand and demand['board_count'] > 0:
+                            db.reset_board_count(route_id, gb, bus.station_idx)
+                            print(f"Reset board count for route {route_id} {gb} stop {bus.station_idx}")
+        except Exception as e:
+            print(f"Error in background task: {e}")
+        time.sleep(5)
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    global db
+    db = DriverRoutesDB()
+    # 啟動後台線程
+    thread = threading.Thread(target=background_task, daemon=True)
+    thread.start()
+    yield
+
+app = FastAPI(lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -14,19 +46,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-db: DriverRoutesDB
-
-
-@app.on_event("startup")
-async def startup_event() -> None:
-    global db
-    db = DriverRoutesDB()
-
-
-def _normalize_plate(plate: str) -> str:
-    return plate.replace('-', '').upper()
-
 
 @app.get("/")
 async def root():
@@ -50,7 +69,7 @@ async def fetch_route_info(route_id: str, gb: int) -> RouteInfoResponse:
 
 @app.post("/api/driver/onboard", response_model=BusInfoResponse)
 async def submit_driver_route(route_id: str, plate: str, gb: int) -> BusInfoResponse:
-    normalized_plate = _normalize_plate(plate)
+    normalized_plate = normalize_plate(plate)
     route = get_route(route_id, gb)
 
     if not route.stops:
@@ -100,7 +119,7 @@ async def passenger_board(route_id: str, gb: int, stop_id: int) -> Response:
 
 @app.post("/api/passenger/alight")
 async def passenger_alight(plate: str, stop_id: int) -> Response:
-    normalized_plate = _normalize_plate(plate)
+    normalized_plate = normalize_plate(plate)
     record = db.get_driver_route_by_plate(normalized_plate)
 
     if record is None:
@@ -130,7 +149,7 @@ async def passenger_status(route_id: str, gb: int, stop_id: int) -> PassengerSta
 
 @app.get("/api/route_info/plate", response_model=BusInfoResponse)
 async def get_bus_info(plate: str) -> BusInfoResponse:
-    normalized_plate = _normalize_plate(plate)
+    normalized_plate = normalize_plate(plate)
     record = db.get_driver_route_by_plate(normalized_plate)
 
     if record is None:
@@ -147,7 +166,7 @@ async def get_bus_info(plate: str) -> BusInfoResponse:
 
 @app.post("/api/driver/offboard")
 async def delete_driver(plate: str) -> Response:
-    normalized_plate = _normalize_plate(plate)
+    normalized_plate = normalize_plate(plate)
     deleted = db.delete_driver_route(normalized_plate)
 
     if not deleted:
@@ -181,7 +200,7 @@ async def get_route_demand(route_id: str, gb: int) -> RouteDemandResponse:
 
 @app.get("/api/driver/status/", response_model=DriverStatusResponse)
 async def get_driver_status(plate: str) -> DriverStatusResponse:
-    normalized_plate = _normalize_plate(plate)
+    normalized_plate = normalize_plate(plate)
     record = db.get_driver_route_by_plate(normalized_plate)
     if record is None:
         raise HTTPException(status_code=404, detail="Bus not found")

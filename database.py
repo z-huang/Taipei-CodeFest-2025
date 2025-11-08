@@ -4,7 +4,7 @@ import json
 import sqlite3
 from datetime import datetime
 from pathlib import Path
-from typing import List, Optional, TypedDict
+from typing import List, Optional, Tuple, TypedDict
 
 
 DB_PATH = Path(__file__).resolve().parent / "driver_routes.sqlite"
@@ -268,3 +268,25 @@ class DriverRoutesDB:
 
         if cursor.rowcount == 0:
             raise LookupError("stop not found for given route")
+
+    def reset_board_count(self, route_id: str, gb: int, stop_index: int) -> None:
+        """Reset only the board count for a specific route stop."""
+        timestamp = datetime.utcnow().isoformat()
+        cursor = self.conn.execute(
+            """
+            UPDATE route_stop_demands
+            SET board_count = 0,
+                updated_at = ?
+            WHERE route_id = ? AND gb = ? AND stop_index = ?
+            """,
+            (timestamp, route_id, gb, stop_index),
+        )
+        self.conn.commit()
+
+        if cursor.rowcount == 0:
+            raise LookupError("stop not found for given route")
+
+    def get_active_routes(self) -> List[Tuple[str, int]]:
+        """Get all active routes (routes with onboard drivers)."""
+        rows = self.conn.execute("SELECT DISTINCT route_id, gb FROM driver_routes").fetchall()
+        return [(row["route_id"], row["gb"]) for row in rows]
