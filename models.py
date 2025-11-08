@@ -2,6 +2,7 @@ from pydantic import BaseModel
 
 
 class BusResponse(BaseModel):
-    bus_id: str
-    bus_name: str
+    route_id: str
+    gb: int
+    route_name: str
     stop_list: list[str]

@@ -1,4 +1,4 @@
-ROUTE_NAME_TO_CODE = {
+ROUTE_NAME_TO_ROUTE_ID = {
     "0東" : "0100000A00",
     "0南" : "0100000B00",
     "1" : "0100000100",
@@ -404,3 +404,5 @@ ROUTE_NAME_TO_CODE = {
     "臺北觀光巴士藍線" : "0162003500",
     "景美-榮總(快)" : "0162000400",
 }
+
+ROUTE_ID_TO_ROUTE_NAME = {v: k for k, v in ROUTE_NAME_TO_ROUTE_ID.items()}

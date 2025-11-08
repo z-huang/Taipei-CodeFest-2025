@@ -5,7 +5,7 @@ from typing import List
 import urllib3
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
-
+from utils import ROUTE_ID_TO_ROUTE_NAME
 @dataclass
 class Bus:
     plate: str
@@ -55,8 +55,7 @@ def get_route(route_id, gb) -> Route:
     else:
         raise ValueError("找不到 __RequestVerificationToken")
 
-    route_name = soup.select_one(
-        "#plMapHeader > div:nth-child(2) > a:nth-child(1) > span").text
+    route_name = ROUTE_ID_TO_ROUTE_NAME[route_id]
     stop_names = []
     etas = []
     buses = []
