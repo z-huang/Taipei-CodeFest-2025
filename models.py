@@ -36,3 +36,6 @@ class DriverStatusResponse(BaseModel):
 
 class EtaResponse(BaseModel):
     eta: list[int]
+
+class PassengerStatusResponse(BaseModel):
+    arriving: bool

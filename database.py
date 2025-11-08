@@ -190,6 +190,31 @@ def _increment_demand(
     if cursor.rowcount == 0:
         raise LookupError("stop not found for given route")
 
+def _decrement_demand(
+    route_id: str,
+    gb: int,
+    stop_index: int,
+    column: str,
+    amount: int = 1,
+) -> None:
+    if amount <= 0:
+        raise ValueError("amount must be positive")
+
+    timestamp = datetime.utcnow().isoformat()
+    with _get_connection() as conn:
+        cursor = conn.execute(
+            f"""
+            UPDATE route_stop_demands
+            SET {column} = {column} - ?, updated_at = ?
+            WHERE route_id = ? AND gb = ? AND stop_index = ?
+            """,
+            (amount, timestamp, route_id, gb, stop_index),
+        )
+        conn.commit()
+
+    if cursor.rowcount == 0:
+        raise LookupError("stop not found for given route")
+
 
 def increment_boarding(route_id: str, gb: int, stop_index: int, amount: int = 1) -> None:
     _increment_demand(route_id, gb, stop_index, "board_count", amount)
@@ -198,8 +223,13 @@ def increment_boarding(route_id: str, gb: int, stop_index: int, amount: int = 1)
 def increment_alighting(route_id: str, gb: int, stop_index: int, amount: int = 1) -> None:
     _increment_demand(route_id, gb, stop_index, "alight_count", amount)
 
+def decrement_boarding(route_id: str, gb: int, stop_index: int, amount: int = 1) -> None:
+    _decrement_demand(route_id, gb, stop_index, "board_count", amount)
 
-def get_route_demands(route_id: str, gb: int) -> List[StopDemandRecord]:
+def decrement_alighting(route_id: str, gb: int, stop_index: int, amount: int = 1) -> None:
+    _decrement_demand(route_id, gb, stop_index, "alight_count", amount)
+
+def query_route_demands(route_id: str, gb: int) -> List[StopDemandRecord]:
     with _get_connection() as conn:
         rows = conn.execute(
             """
@@ -223,6 +253,30 @@ def get_route_demands(route_id: str, gb: int) -> List[StopDemandRecord]:
         )
         for row in rows
     ]
+
+def query_route_demand(route_id: str, gb: int, stop_id: int) -> Optional[StopDemandRecord]:
+    with _get_connection() as conn:
+        row = conn.execute(
+            """
+            SELECT route_id, gb, stop_index, stop_name, board_count, alight_count, updated_at
+            FROM route_stop_demands
+            WHERE route_id = ? AND gb = ? AND stop_index = ?
+            ORDER BY stop_index ASC
+            """,
+            (route_id, gb, stop_id),
+        ).fetchone()
+
+    if row is not None:
+        return StopDemandRecord(
+            route_id=row["route_id"],
+            gb=row["gb"],
+            stop_index=row["stop_index"],
+            stop_name=row["stop_name"],
+            board_count=row["board_count"],
+            alight_count=row["alight_count"],
+            updated_at=row["updated_at"],
+        )
+    return None
 
 
 def reset_stop_counts(route_id: str, gb: int, stop_index: int) -> None:

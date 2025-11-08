@@ -2,17 +2,7 @@ from fastapi import FastAPI, HTTPException, Response
 
 from data import get_route
 from models import *
-from database import (
-    init_db,
-    save_driver_route,
-    get_driver_route_by_plate,
-    ensure_route_stop_entries,
-    increment_boarding,
-    increment_alighting,
-    get_route_demands,
-    delete_driver_route,
-    reset_stop_counts,
-)
+from database import *
 
 app = FastAPI()
 
@@ -76,6 +66,8 @@ async def submit_driver_route(route_id: str, plate: str, gb: int) -> BusInfoResp
 @app.post("/api/passenger/board/")
 async def passenger_board(route_id: str, gb: int, stop_id: int) -> Response:
     route = get_route(route_id, gb)
+    demand = query_route_demand(route_id, gb, stop_id)
+    if demand
 
     if not route.stops:
         raise HTTPException(status_code=404, detail="Route not found")
@@ -112,6 +104,25 @@ async def passenger_alight(plate: str, stop_id: int) -> Response:
         raise HTTPException(status_code=404, detail="Stop not found") from exc
 
     return Response(status_code=200)
+
+
+@app.get("/api/passenger/status")
+async def passenger_status(route_id: str, gb: int, stop_id: int) -> PassengerStatusResponse:
+    demand = query_route_demand(route_id, gb, stop_id)
+    if demand is None:
+        return PassengerStatusResponse(arriving=False)
+
+    route = get_route(route_id, gb)
+    arriving = False
+    for bus in route.buses:
+        if bus.station_idx + 1 == stop_id:
+            arriving = True
+            break
+
+    if arriving:
+        decrement_boarding(route_id, gb, stop_id, 1)
+
+    return PassengerStatusResponse(arriving=arriving)
 
 
 @app.get("/api/route_info/plate/", response_model=BusInfoResponse)
@@ -160,7 +171,7 @@ async def reset_driver_counts(plate: str, stop_id: int) -> Response:
 
 @app.get("/api/route_demand/", response_model=RouteDemandResponse)
 async def get_route_demand(route_id: str, gb: int) -> RouteDemandResponse:
-    demand_rows = get_route_demands(route_id, gb)
+    demand_rows = query_route_demands(route_id, gb)
 
     if not demand_rows:
         raise HTTPException(status_code=404, detail="Demand data not found")
