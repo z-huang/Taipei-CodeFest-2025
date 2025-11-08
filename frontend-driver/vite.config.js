@@ -11,6 +11,7 @@ export default defineConfig(({ mode }) => {
     plugins: [react()],
     server: {
       port: 5174,
+      allowedHosts: ['codefest.mslab.csie.ntu.edu.tw'],
       host: true,
       proxy: {
         '/api': {
