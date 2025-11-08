@@ -29,7 +29,7 @@ async def passenger_board(route_id: str, gb: int, stop_id: int) -> Response:
     )
 
     try:
-        db.update_passenger_action(route_id, gb, stop_id - 1, 'board', 1)
+        db.update_board_demand(route_id, gb, stop_id - 1, 1)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except LookupError as exc:
@@ -49,7 +49,7 @@ async def passenger_alight(plate: str, stop_id: int) -> Response:
         raise HTTPException(status_code=404, detail="Bus not found")
 
     try:
-        db.update_passenger_action(record["route_id"], record["gb"], stop_id - 1, 'alight', 1)
+        db.update_alight_demand(record["route_id"], record["gb"], stop_id - 1, normalized_plate, 1)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except LookupError as exc:

@@ -19,12 +19,22 @@ class DriverRouteRecord(TypedDict):
     recorded_at: str
 
 
-class StopDemandRecord(TypedDict):
+class BoardRecord(TypedDict):
     route_id: str
     gb: int
     stop_index: int
     stop_name: str
     board_count: int
+    alight_count: int
+    updated_at: str
+
+
+class AlightRecord(TypedDict):
+    route_id: str
+    gb: int
+    stop_index: int
+    stop_name: str
+    plate: str
     alight_count: int
     updated_at: str
 
@@ -57,15 +67,27 @@ class DriverRoutesDB:
         )
         self.conn.execute(
             """
-            CREATE TABLE IF NOT EXISTS route_stop_demands (
+            CREATE TABLE IF NOT EXISTS route_stop_boards (
                 route_id TEXT NOT NULL,
                 gb INTEGER NOT NULL,
                 stop_index INTEGER NOT NULL,
                 stop_name TEXT NOT NULL,
                 board_count INTEGER NOT NULL DEFAULT 0,
-                alight_count INTEGER NOT NULL DEFAULT 0,
                 updated_at TEXT NOT NULL,
                 PRIMARY KEY (route_id, gb, stop_index)
+            )
+            """
+        )
+        self.conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS route_stop_alights (
+                route_id TEXT NOT NULL,
+                gb INTEGER NOT NULL,
+                stop_index INTEGER NOT NULL,
+                plate TEXT NOT NULL,
+                alight_count INTEGER NOT NULL DEFAULT 0,
+                updated_at TEXT NOT NULL,
+                PRIMARY KEY (route_id, gb, stop_index, plate)
             )
             """
         )
@@ -146,14 +168,14 @@ class DriverRoutesDB:
         return cursor.rowcount > 0
 
     def ensure_route_stop_entries(self, route_id: str, gb: int, stop_list: List[str]) -> None:
-        """Ensure every stop in the list has a demand row."""
+        """Ensure every stop in the list has a board row."""
         timestamp = datetime.utcnow().isoformat()
         for index, name in enumerate(stop_list):
             self.conn.execute(
                 """
-                INSERT INTO route_stop_demands (
-                    route_id, gb, stop_index, stop_name, board_count, alight_count, updated_at
-                ) VALUES (?, ?, ?, ?, 0, 0, ?)
+                INSERT INTO route_stop_boards (
+                    route_id, gb, stop_index, stop_name, board_count, updated_at
+                ) VALUES (?, ?, ?, ?, 0, ?)
                 ON CONFLICT(route_id, gb, stop_index) DO UPDATE SET
                     stop_name = excluded.stop_name,
                     updated_at = excluded.updated_at
@@ -162,61 +184,79 @@ class DriverRoutesDB:
             )
         self.conn.commit()
 
-    def _update_demand(
-        self,
-        route_id: str,
-        gb: int,
-        stop_index: int,
-        column: str,
-        delta: int,
-    ) -> None:
-        if delta == 0:
+    def update_board_demand(self, route_id: str, gb: int, stop_index: int, count: int) -> None:
+        """Update boarding count for a specific stop."""
+        if count == 0:
             return
 
         timestamp = datetime.utcnow().isoformat()
         cursor = self.conn.execute(
-            f"""
-            UPDATE route_stop_demands
-            SET {column} = {column} + ?, updated_at = ?
+            """
+            UPDATE route_stop_boards
+            SET board_count = board_count + ?, updated_at = ?
             WHERE route_id = ? AND gb = ? AND stop_index = ?
             """,
-            (delta, timestamp, route_id, gb, stop_index),
+            (count, timestamp, route_id, gb, stop_index),
         )
         self.conn.commit()
 
         if cursor.rowcount == 0:
             raise LookupError("stop not found for given route")
 
-    def update_passenger_action(self, route_id: str, gb: int, stop_index: int, action: str, count: int = 1) -> None:
-        """Update passenger boarding or alighting count for a specific stop.
-        
-        Args:
-            route_id: The route identifier
-            gb: The direction (go/back)
-            stop_index: The stop index
-            action: 'board' or 'alight'
-            count: Number of passengers (positive for increase, negative for decrease)
-        """
-        if action == 'board':
-            self._update_demand(route_id, gb, stop_index, "board_count", count)
-        elif action == 'alight':
-            self._update_demand(route_id, gb, stop_index, "alight_count", count)
-        else:
-            raise ValueError("action must be 'board' or 'alight'")
+    def update_alight_demand(self, route_id: str, gb: int, stop_index: int, plate: str, count: int) -> None:
+        """Update alighting count for a specific stop and plate."""
+        if count == 0:
+            return
 
-    def query_route_demands(self, route_id: str, gb: int) -> List[StopDemandRecord]:
+        timestamp = datetime.utcnow().isoformat()
+        cursor = self.conn.execute(
+            """
+            UPDATE route_stop_alights
+            SET alight_count = alight_count + ?, updated_at = ?
+            WHERE route_id = ? AND gb = ? AND stop_index = ? AND plate = ?
+            """,
+            (count, timestamp, route_id, gb, stop_index, plate),
+        )
+        self.conn.commit()
+
+        if cursor.rowcount == 0:
+            raise LookupError("stop not found for given route")
+
+    def remove_previous_alights(self, route_id: str, gb: int, plate: str, current_stop_index: int) -> None:
+        """Remove all alight records for a plate before the current stop index."""
+        cursor = self.conn.execute(
+            """
+            DELETE FROM route_stop_alights
+            WHERE route_id = ? AND gb = ? AND plate = ? AND stop_index < ?
+            """,
+            (route_id, gb, plate, current_stop_index),
+        )
+        self.conn.commit()
+        if cursor.rowcount > 0:
+            print(f"Removed {cursor.rowcount} previous alight records for plate {plate} before stop {current_stop_index}")
+
+    def query_route_demands(self, route_id: str, gb: int) -> List[BoardRecord]:
         rows = self.conn.execute(
             """
-            SELECT route_id, gb, stop_index, stop_name, board_count, alight_count, updated_at
-            FROM route_stop_demands
-            WHERE route_id = ? AND gb = ?
-            ORDER BY stop_index ASC
+            SELECT 
+                b.route_id, 
+                b.gb, 
+                b.stop_index, 
+                b.stop_name, 
+                b.board_count, 
+                COALESCE(SUM(a.alight_count), 0) as alight_count,
+                MAX(COALESCE(a.updated_at, b.updated_at)) as updated_at
+            FROM route_stop_boards b
+            LEFT JOIN route_stop_alights a ON b.route_id = a.route_id AND b.gb = a.gb AND b.stop_index = a.stop_index
+            WHERE b.route_id = ? AND b.gb = ?
+            GROUP BY b.route_id, b.gb, b.stop_index, b.stop_name, b.board_count, b.updated_at
+            ORDER BY b.stop_index ASC
             """,
             (route_id, gb),
         ).fetchall()
 
         return [
-            StopDemandRecord(
+            BoardRecord(
                 route_id=row["route_id"],
                 gb=row["gb"],
                 stop_index=row["stop_index"],
@@ -228,19 +268,89 @@ class DriverRoutesDB:
             for row in rows
         ]
 
-    def query_route_demand(self, route_id: str, gb: int, stop_id: int) -> Optional[StopDemandRecord]:
+    def query_route_alights(self, route_id: str, gb: int) -> List[AlightRecord]:
+        rows = self.conn.execute(
+            """
+            SELECT 
+                a.route_id, 
+                a.gb, 
+                a.stop_index, 
+                b.stop_name,
+                a.plate,
+                a.alight_count,
+                a.updated_at
+            FROM route_stop_alights a
+            LEFT JOIN route_stop_boards b ON a.route_id = b.route_id AND a.gb = b.gb AND a.stop_index = b.stop_index
+            WHERE a.route_id = ? AND a.gb = ?
+            ORDER BY a.stop_index ASC, a.plate ASC
+            """,
+            (route_id, gb),
+        ).fetchall()
+
+        return [
+            AlightRecord(
+                route_id=row["route_id"],
+                gb=row["gb"],
+                stop_index=row["stop_index"],
+                stop_name=row["stop_name"],
+                plate=row["plate"],
+                alight_count=row["alight_count"],
+                updated_at=row["updated_at"],
+            )
+            for row in rows
+        ]
+
+    def query_route_alight(self, route_id: str, gb: int, stop_index: int, plate: str) -> Optional[AlightRecord]:
         row = self.conn.execute(
             """
-            SELECT route_id, gb, stop_index, stop_name, board_count, alight_count, updated_at
-            FROM route_stop_demands
-            WHERE route_id = ? AND gb = ? AND stop_index = ?
-            ORDER BY stop_index ASC
+            SELECT 
+                a.route_id, 
+                a.gb, 
+                a.stop_index, 
+                b.stop_name,
+                a.plate,
+                a.alight_count,
+                a.updated_at
+            FROM route_stop_alights a
+            LEFT JOIN route_stop_boards b ON a.route_id = b.route_id AND a.gb = b.gb AND a.stop_index = b.stop_index
+            WHERE a.route_id = ? AND a.gb = ? AND a.stop_index = ? AND a.plate = ?
+            """,
+            (route_id, gb, stop_index, plate),
+        ).fetchone()
+
+        if row is not None:
+            return AlightRecord(
+                route_id=row["route_id"],
+                gb=row["gb"],
+                stop_index=row["stop_index"],
+                stop_name=row["stop_name"],
+                plate=row["plate"],
+                alight_count=row["alight_count"],
+                updated_at=row["updated_at"],
+            )
+        return None
+
+    def query_route_demand(self, route_id: str, gb: int, stop_id: int) -> Optional[BoardRecord]:
+        row = self.conn.execute(
+            """
+            SELECT 
+                b.route_id, 
+                b.gb, 
+                b.stop_index, 
+                b.stop_name, 
+                b.board_count, 
+                COALESCE(SUM(a.alight_count), 0) as alight_count,
+                MAX(COALESCE(a.updated_at, b.updated_at)) as updated_at
+            FROM route_stop_boards b
+            LEFT JOIN route_stop_alights a ON b.route_id = a.route_id AND b.gb = a.gb AND b.stop_index = a.stop_index
+            WHERE b.route_id = ? AND b.gb = ? AND b.stop_index = ?
+            GROUP BY b.route_id, b.gb, b.stop_index, b.stop_name, b.board_count, b.updated_at
             """,
             (route_id, gb, stop_id),
         ).fetchone()
 
         if row is not None:
-            return StopDemandRecord(
+            return BoardRecord(
                 route_id=row["route_id"],
                 gb=row["gb"],
                 stop_index=row["stop_index"],
@@ -254,11 +364,19 @@ class DriverRoutesDB:
     def reset_stop_counts(self, route_id: str, gb: int, stop_index: int) -> None:
         """Reset both board and alight counts for a specific route stop."""
         timestamp = datetime.utcnow().isoformat()
-        cursor = self.conn.execute(
+        cursor_boards = self.conn.execute(
             """
-            UPDATE route_stop_demands
+            UPDATE route_stop_boards
             SET board_count = 0,
-                alight_count = 0,
+                updated_at = ?
+            WHERE route_id = ? AND gb = ? AND stop_index = ?
+            """,
+            (timestamp, route_id, gb, stop_index),
+        )
+        cursor_alights = self.conn.execute(
+            """
+            UPDATE route_stop_alights
+            SET alight_count = 0,
                 updated_at = ?
             WHERE route_id = ? AND gb = ? AND stop_index = ?
             """,
@@ -266,7 +384,7 @@ class DriverRoutesDB:
         )
         self.conn.commit()
 
-        if cursor.rowcount == 0:
+        if cursor_boards.rowcount == 0 and cursor_alights.rowcount == 0:
             raise LookupError("stop not found for given route")
 
     def reset_board_count(self, route_id: str, gb: int, stop_index: int) -> None:
@@ -274,7 +392,7 @@ class DriverRoutesDB:
         timestamp = datetime.utcnow().isoformat()
         cursor = self.conn.execute(
             """
-            UPDATE route_stop_demands
+            UPDATE route_stop_boards
             SET board_count = 0,
                 updated_at = ?
             WHERE route_id = ? AND gb = ? AND stop_index = ?

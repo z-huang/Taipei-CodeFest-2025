@@ -70,8 +70,13 @@ async def get_driver_status(plate: str) -> DriverStatusResponse:
 
     db.reset_stop_counts(bus.route_id, record["gb"], bus.station_idx + 1)
 
+    # Get the demand for the next stop
+    demand = db.query_route_demand(bus.route_id, record["gb"], bus.station_idx + 1)
+    board_count = demand.board_count if demand else 0
+    alight_count = demand.alight_count if demand else 0
+
     return DriverStatusResponse(
         next_stop_name=bus.next_station_name,
-        board_count=record["board_count"],
-        alight_count=record["alight_count"],
+        board_count=board_count,
+        alight_count=alight_count,
     )
