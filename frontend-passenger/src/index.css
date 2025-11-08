@@ -22,11 +22,29 @@
   /* 瀏覽器會自動根據字符選擇合適的字體 */
   body {
     font-family: 'Roboto', 'PingFang TC', 'PingFang SC', 'PingFang', -apple-system, 'Helvetica Neue', Arial, sans-serif;
+    user-select: none; /* 禁止文字選擇 */
+    -webkit-user-select: none; /* Safari */
+    -moz-user-select: none; /* Firefox */
+    -ms-user-select: none; /* IE/Edge */
   }
   
   /* 確保所有元素都使用相同的字體堆疊 */
   * {
     font-family: 'Roboto', 'PingFang TC', 'PingFang SC', 'PingFang', -apple-system, 'Helvetica Neue', Arial, sans-serif;
+    user-select: none; /* 禁止文字選擇 */
+    -webkit-user-select: none; /* Safari */
+    -moz-user-select: none; /* Firefox */
+    -ms-user-select: none; /* IE/Edge */
+  }
+  
+  /* 允許輸入框和按鈕可以選擇文字（如果需要） */
+  input,
+  textarea,
+  button {
+    user-select: text;
+    -webkit-user-select: text;
+    -moz-user-select: text;
+    -ms-user-select: text;
   }
   
   /* 確保藍色區塊的文字是白色 */

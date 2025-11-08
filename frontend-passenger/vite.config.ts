@@ -20,6 +20,14 @@ export default defineConfig(({ mode }) => {
       port: 5174,
       host: true, // 允許外部訪問
       allowedHosts: ['codefest.mslab.csie.ntu.edu.tw'],
+      // 啟用 HMR (Hot Module Replacement) - 存檔時自動刷新
+      hmr: {
+        overlay: true, // 顯示錯誤覆蓋層
+      },
+      watch: {
+        // 監聽文件變化，自動刷新
+        usePolling: false, // 在 Linux 上通常不需要 polling
+      },
       proxy: {
         '/api': {
           target: 'https://codefest.mslab.csie.ntu.edu.tw',

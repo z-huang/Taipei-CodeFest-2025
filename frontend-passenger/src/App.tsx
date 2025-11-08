@@ -107,7 +107,7 @@ export default function App() {
           let qrText;
           
           // 如果 message.data 是字符串，直接使用
-          if (typeof message.data === 'string') {
+          if (typeof message.data === 'string' && message.data.trim().length > 0) {
             qrText = message.data;
           } else if (message.data) {
             // 如果 message.data 是對象，嘗試提取
@@ -115,31 +115,30 @@ export default function App() {
               message.data.qrText || 
               message.data.text || 
               message.data.qr_code ||
-              message.data;
+              (typeof message.data === 'string' ? message.data : null);
           } else {
             // 嘗試從 message 根級別獲取
             qrText = 
               message.qrText ||
               message.text ||
               message.qr_code ||
-              message.data;
+              (typeof message.data === 'string' ? message.data : null);
           }
           
           console.log('[Flutter] Extracted QR text:', qrText);
           console.log('[Flutter] QR text type:', typeof qrText);
           
-          if (!qrText) {
-            console.error('[Flutter] No QR text in message. Full message:', message);
-            setError('掃描結果格式錯誤：未找到 QR Code 文本');
-            return;
+          // 只有在確認有 QR 文本時才處理，否則靜默忽略（可能是初始化消息）
+          if (qrText && typeof qrText === 'string' && qrText.trim().length > 0) {
+            // 確保是字符串格式
+            const finalQrText = qrText.trim();
+            
+            console.log('[Flutter] Final QR text:', finalQrText);
+            console.log('[Flutter] Processing QR code...');
+            await processQRCodeFromFlutter(finalQrText);
+          } else {
+            console.log('[Flutter] QR code message but no valid QR text found, ignoring:', message);
           }
-
-          // 確保是字符串格式
-          const finalQrText = typeof qrText === 'string' ? qrText : (qrText.qrText || qrText.text || JSON.stringify(qrText));
-          
-          console.log('[Flutter] Final QR text:', finalQrText);
-          console.log('[Flutter] Processing QR code...');
-          await processQRCodeFromFlutter(finalQrText);
         } else {
           console.log('[Flutter] Message not a QR code scan result, ignoring:', message);
           console.log('[Flutter] Message name:', message.name);
@@ -407,9 +406,9 @@ export default function App() {
     return (
       <div className="min-h-screen bg-[#E3E7E9] flex items-center justify-center">
         <div className="max-w-md mx-auto px-5 text-center">
-          <div className="text-[#5AB4C5] text-lg">等待 Flutter 掃描器...</div>
+          <div className="text-[#5AB4C5] text-lg">等待 QR Code 掃描...</div>
           <div className="mt-4 text-sm text-gray-600">
-            如果掃描器沒有自動打開，請檢查 Flutter 端的設置
+            如果相機沒有自動打開，請檢查權限設定
           </div>
         </div>
       </div>

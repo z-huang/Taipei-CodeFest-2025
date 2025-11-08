@@ -28,6 +28,60 @@ export default function BoardPage({
   const [refreshCountdown, setRefreshCountdown] = useState(20);
   const intervalRef = useRef<number | null>(null);
   const countdownRef = useRef<number | null>(null);
+  const notificationSentRef = useRef<boolean>(false);
+
+  // 根據 ETA 推斷班車當前位置
+  const inferCurrentStop = useCallback((etaArray: number[]): number | null => {
+    // 找到 ETA 最小且為正數的站點（最接近的站）
+    let minEta = Infinity;
+    let minIndex = -1;
+    
+    for (let i = 0; i < etaArray.length; i++) {
+      const etaValue = etaArray[i];
+      // 跳過特殊值：-1 (未發車), -2 (末班車已過), -3 (交管不停靠)
+      if (etaValue >= 0 && etaValue < minEta) {
+        minEta = etaValue;
+        minIndex = i;
+      }
+    }
+    
+    // 如果找到有效的站點
+    if (minIndex >= 0) {
+      // 如果 ETA 為 0，表示班車正在該站
+      if (minEta === 0) {
+        return minIndex + 1; // 返回當前站（1-indexed）
+      }
+      // 如果 ETA 很小（1-2 分鐘），可能表示班車正在接近該站，顯示前一站
+      if (minEta <= 2 && minIndex > 0) {
+        return minIndex; // 返回前一站（1-indexed）
+      }
+      // 如果 ETA 很小但沒有前一站，顯示該站
+      if (minEta <= 2) {
+        return minIndex + 1; // 返回當前站（1-indexed）
+      }
+      // 如果 ETA 較大，顯示前一個站（如果有的話），表示班車還沒到
+      return minIndex > 0 ? minIndex : minIndex + 1;
+    }
+    
+    return null;
+  }, []);
+
+  // 發送通知給 Flutter
+  const sendNotification = useCallback((title: string, content: string) => {
+    try {
+      const flutterObject = (window as any).flutterObject || (window as any).flutter_inappwebview;
+      if (flutterObject && typeof flutterObject.postMessage === 'function') {
+        const payload = {
+          name: 'notify',
+          data: { title, content }
+        };
+        flutterObject.postMessage(JSON.stringify(payload));
+        console.log('[BoardPage] Notification sent:', title, content);
+      }
+    } catch (error) {
+      console.error('[BoardPage] Failed to send notification:', error);
+    }
+  }, []);
 
   // 獲取 ETA 數據
   const fetchETA = useCallback(async () => {
@@ -35,6 +89,20 @@ export default function BoardPage({
       setEtaLoading(true);
       const etaData = await getRouteETA(routeId, gb);
       setEta(etaData.eta);
+      
+      // 推斷班車當前位置
+      const currentStop = inferCurrentStop(etaData.eta);
+      
+      // 檢查下一站是否為上車站
+      if (currentStop !== null) {
+        const nextStop = currentStop + 1; // 下一站（1-indexed）
+        
+        // 當下一站是上車站且尚未發送通知時，發送通知
+        if (nextStop === stopId && !notificationSentRef.current) {
+          sendNotification('公車', `下一站停靠：${stopName}`);
+          notificationSentRef.current = true;
+        }
+      }
     } catch (err: any) {
       // ETA 失敗不影響主要功能，靜默處理
       // 如果 API 不存在（404），就顯示 "-" 即可
@@ -43,7 +111,7 @@ export default function BoardPage({
     } finally {
       setEtaLoading(false);
     }
-  }, [routeId, gb]);
+  }, [routeId, gb, stopId, stopName, sendNotification, inferCurrentStop]);
 
   // 手動刷新 ETA
   const handleManualRefresh = useCallback(() => {
@@ -114,38 +182,34 @@ export default function BoardPage({
     return (
       <div className="h-screen flex flex-col bg-white">
         {/* Top 1/6：標題 + 倒數/刷新 + 欄位標題（固定） */}
-        <div className="basis-[19%] shrink-0 overflow-hidden">
-          <header className="h-1/2 bg-[#5AB4C5] text-white relative flex items-center" style={{ backgroundColor: '#5AB4C5' }}>
+        <div className="shrink-0 overflow-hidden">
+          {/* <header className="h-1/2 bg-[#5AB4C5] text-white relative flex items-center" style={{ backgroundColor: '#5AB4C5' }}>
             <div className="max-w-md mx-auto px-5" style={{ color: 'white' }}>
-              <p className="text-2xl font-extrabold leading-tight">您現在位於 <span className="font-extrabold">{stopName}</span> 站</p>
-              <p className="text-2xl font-extrabold leading-tight mt-1">即將搭乘 <span className="font-extrabold">{routeName}</span> 路</p>
+              <p className="text-xl font-extrabold leading-tight">您現在位於 <span className="font-extrabold">{stopName}</span> 站</p>
+              <p className="text-xl font-extrabold leading-tight mt-1">即將搭乘 <span className="font-extrabold">{routeName}</span> 路</p>
             </div>
-          </header>
+          </header> */}
 
-          <div className="text-2xl text-center text-[#5AB4C5]">預約成功！</div>
+          {/* <div className="text-2xl text-center text-[#5AB4C5]">預約成功！</div> */}
+
+          <div className="text-2xl font-extrabold leading-tight text-[#5AB4C5] text-center pt-1"> <span className="font-extrabold text-[#166573]">{stopName}</span>站 路線 <span className="font-extrabold text-[#166573]">{routeName}</span></div>
+          <div className="text-2xl font-extrabold leading-tight text-[#5AB4C5] text-center"> 預約成功！ </div>
+          {/* <div className="text-2xl font-extrabold leading-tight text-[#5AB4C5] text-center">即將搭乘 </div> */}
 
           <div className="border-t border-gray-200"></div>
 
           {/* 倒數/刷新列 */}
-          <div className="max-w-md mx-auto px-4 pt-2 pb-1 flex items-center justify-end gap-3 bg-white">
-            <div className="text-sm text-gray-600">重新整理時間：{refreshCountdown}秒</div>
-            <button
-              onClick={handleManualRefresh}
-              disabled={etaLoading}
-              className="px-4 py-2 text-sm font-medium text-[#5AB4C5] bg-white border border-[#5AB4C5] rounded-lg hover:bg-[#5AB4C5] hover:text-white active:scale-95 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {etaLoading ? "重新整理中..." : "立刻重新整理"}
-            </button>
-          </div>
-
-          {/* 欄位標題 */}
-          <div className="max-w-md mx-auto px-4 bg-white">
-            <div className="flex gap-2 mt-2">
-              <div className="flex-1 text-center text-sm text-black">站名</div>
-              <div className="w-24 text-center text-sm text-black">時間</div>
-            </div>
-          </div>
-        </div>
+      <div className="max-w-md mx-auto px-4 pt-1 pb-2 flex items-center justify-end gap-3 bg-white">
+        <div className="text-sm text-gray-600">重新整理時間：{refreshCountdown}秒</div>
+        <button
+          onClick={handleManualRefresh}
+          disabled={etaLoading}
+          className="px-4 py-2 text-sm font-medium text-[#5AB4C5] bg-white border border-[#5AB4C5] rounded-lg hover:bg-[#5AB4C5] hover:text-white active:scale-95 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          {etaLoading ? "重新整理中..." : "立刻重新整理"}
+        </button>
+      </div>
+    </div>
 
         {/* Middle：可捲動清單 */}
         <main
@@ -194,8 +258,8 @@ export default function BoardPage({
         </main>
 
         {/* Bottom 1/12：藍底容器 + 中央按鈕（固定） */}
-        <footer className="basis-[8.3333%] shrink-0 bg-[#5AB4C5] border-t border-[#5AB4C5]">
-          <div className="h-full max-w-md mx-auto px-4 flex items-center justify-center pb-[env(safe-area-inset-bottom)]">
+        <footer className="basis-[10%] shrink-0 bg-[#5AB4C5] border-t border-[#5AB4C5]">
+          <div className="h-full max-w-md mx-auto px-4 flex items-center justify-center pb-[calc(env(safe-area-inset-bottom)+1rem)] pt-2">
             {onBack && (
               <button
                 onClick={onBack}
@@ -211,23 +275,21 @@ export default function BoardPage({
   }
 
   return (
-  <div className="h-screen flex flex-col bg-white">
+  <div className="h-screen flex flex-col bg-white overflow-hidden">
     {/* Top 1/6：標題 + 倒數/刷新 + 欄位標題（固定） */}
-    <div className="basis-[15%] shrink-0 overflow-hidden">
-      <header className="h-1/2 bg-[#5AB4C5] text-white relative flex items-center" style={{ backgroundColor: '#5AB4C5' }}>
-        {onBack && (
-          <button
-            onClick={onBack}
-            className="absolute left-10 top-6 z-10 bg-white/20 hover:bg-white/30 active:scale-95 transition-all flex items-center justify-center w-15 h-15 rounded-full backdrop-blur-sm"
-          >
-            <span className="text-white text-3xl font-bold leading-none">←</span>
-          </button>
+    <div className="basis-[16%] shrink-0 overflow-hidden relative">
+      {onBack && (
+            <button
+              onClick={onBack}
+              className="absolute left-5 top-5 z-10 bg-[#5AB4C5]/60 hover:bg-[#5AB4C5]/80 active:scale-95 transition-all flex items-center justify-center w-9 h-9 rounded-full"
+            >
+              <span className="text-white text-2xl font-bold leading-none">←</span>
+            </button>
         )}
-        <div className="max-w-md mx-auto px-5" style={{ color: 'white' }}>
-          <p className="text-2xl font-extrabold leading-tight">您現在位於 <span className="font-extrabold">{stopName}</span> 站</p>
-          <p className="text-2xl font-extrabold leading-tight mt-1">即將搭乘 <span className="font-extrabold">{routeName}</span> 路</p>
-        </div>
-      </header>
+
+      <div className="text-2xl font-extrabold leading-tight text-[#5AB4C5] text-center pt-2">您現在位於 <span className="font-extrabold text-[#166573]">{stopName}</span> 站</div>
+      <div className="text-2xl font-extrabold leading-tight text-[#5AB4C5] text-center">即將搭乘路線 <span className="font-extrabold text-[#166573]">{routeName}</span></div>
+
 
       <div className="border-t border-gray-200"></div>
 
@@ -241,14 +303,6 @@ export default function BoardPage({
         >
           {etaLoading ? "重新整理中..." : "立刻重新整理"}
         </button>
-      </div>
-
-      {/* 欄位標題 */}
-      <div className="max-w-md mx-auto px-4 bg-white">
-        <div className="flex gap-2 mt-2">
-          <div className="flex-1 text-center text-sm text-black">站名</div>
-          <div className="w-24 text-center text-sm text-black">時間</div>
-        </div>
       </div>
     </div>
 
@@ -299,8 +353,8 @@ export default function BoardPage({
     </main>
 
     {/* Bottom 1/12：藍底容器 + 中央按鈕（固定） */}
-    <footer className="basis-[8.3333%] shrink-0 bg-[#5AB4C5] border-t border-[#5AB4C5]">
-      <div className="h-full max-w-md mx-auto px-4 flex items-center justify-center pb-[env(safe-area-inset-bottom)]">
+    <footer className="basis-[10%] shrink-0 bg-[#5AB4C5] border-t border-[#5AB4C5]">
+      <div className="h-full max-w-md mx-auto px-4 flex items-center justify-center pb-[calc(env(safe-area-inset-bottom)+1rem)] pt-2">
         <button
           onClick={handleBoard}
           disabled={loading}
