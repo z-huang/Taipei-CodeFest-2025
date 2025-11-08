@@ -66,8 +66,6 @@ async def submit_driver_route(route_id: str, plate: str, gb: int) -> BusInfoResp
 @app.post("/api/passenger/board/")
 async def passenger_board(route_id: str, gb: int, stop_id: int) -> Response:
     route = get_route(route_id, gb)
-    demand = query_route_demand(route_id, gb, stop_id)
-    if demand
 
     if not route.stops:
         raise HTTPException(status_code=404, detail="Route not found")
