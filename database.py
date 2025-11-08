@@ -290,3 +290,5 @@ class DriverRoutesDB:
         """Get all active routes (routes with onboard drivers)."""
         rows = self.conn.execute("SELECT DISTINCT route_id, gb FROM driver_routes").fetchall()
         return [(row["route_id"], row["gb"]) for row in rows]
+
+db: Optional[DriverRoutesDB] = None
