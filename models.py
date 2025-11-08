@@ -13,7 +13,7 @@ class BusInfoResponse(BaseModel):
     route_id: str
     gb: int
     route_name: str
-
+    stop_list: list[str]
 
 class DriverRouteSubmission(BaseModel):
     plate: str
