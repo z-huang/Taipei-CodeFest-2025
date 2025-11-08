@@ -1,7 +1,7 @@
 from fastapi import FastAPI, HTTPException, Response
 
 from data import get_route
-from models import BusInfoResponse, EtaResponse, RouteDemandResponse, RouteInfoResponse, StopDemand
+from models import *
 from database import (
     init_db,
     save_driver_route,
@@ -14,21 +14,25 @@ from database import (
 
 app = FastAPI()
 
+
 @app.on_event("startup")
 async def startup_event() -> None:
     init_db()
 
+
 def _normalize_plate(plate: str) -> str:
     return plate.replace('-', '').upper()
+
 
 @app.get("/")
 async def root():
     return {"message": "Hello World"}
 
+
 @app.get(f"/api/route_info/", response_model=RouteInfoResponse)
 async def fetch_route_info(route_id: str, gb: int) -> RouteInfoResponse:
     route = get_route(route_id, gb)
-    
+
     if not route.stops:
         raise HTTPException(status_code=404, detail="Bus not found")
 
@@ -38,6 +42,7 @@ async def fetch_route_info(route_id: str, gb: int) -> RouteInfoResponse:
         gb=gb,
         stop_list=[stop.name for stop in route.stops]
     )
+
 
 @app.post("/api/driver/onboard/", response_model=BusInfoResponse)
 async def submit_driver_route(route_id: str, plate: str, gb: int) -> BusInfoResponse:
@@ -144,6 +149,25 @@ async def get_route_demand(route_id: str, gb: int) -> RouteDemandResponse:
             )
             for row in demand_rows
         ],
+    )
+
+
+@app.get("/api/driver/status", response_model=DriverStatusResponse)
+async def get_driver_status(plate: str) -> DriverStatusResponse:
+    normalized_plate = _normalize_plate(plate)
+    record = get_driver_route_by_plate(normalized_plate)
+    if record is None:
+        raise HTTPException(status_code=404, detail="Bus not found")
+    route = get_route(record["route_id"], record["gb"])
+    bus = route.get_bus_by_plate(normalized_plate)
+
+    if bus is None:
+        raise HTTPException(status_code=404, detail="Bus not found")
+
+    return DriverStatusResponse(
+        next_stop_name=bus.next_station_name,
+        board_count=record["board_count"],
+        alight_count=record["alight_count"],
     )
 
 

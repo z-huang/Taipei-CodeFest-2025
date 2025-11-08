@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 import requests
 from bs4 import BeautifulSoup
-from typing import List
+from typing import List, Optional
 import urllib3
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
@@ -9,10 +9,10 @@ from utils import ROUTE_ID_TO_ROUTE_NAME
 @dataclass
 class Bus:
     plate: str
-    from_station: float
-    from_station_name: str
-    to_station: float
-    to_station_name: str
+    station_idx: int
+    station_name: str
+    next_station_name: str
+    on_station: bool
     route_id: str
     route_name: str
 
@@ -30,6 +30,12 @@ class Route:
     gb: int
     stops: List[Stop]
     buses: List[Bus]
+
+    def get_bus_by_plate(self, plate: str) -> Optional[Bus]:
+        for bus in self.buses:
+            if bus.plate == plate:
+                return bus
+        return None
 
 
 def get_route(route_id, gb) -> Route:
@@ -92,10 +98,21 @@ def get_route(route_id, gb) -> Route:
             plate = bus['bn']
             buses.append(Bus(
                 plate=plate,
-                from_station=i,
-                from_station_name=stop_names[i],
-                to_station=i + 1,
-                to_station_name=stop_names[i + 1] if i + 1 < len(stop_names) else "",
+                station_idx=i,
+                station_name=stop_names[i],
+                next_station_name=stop_names[i+1] if i + 1 < len(stop_names) else "",
+                on_station=True,
+                route_id=route_id,
+                route_name=route_name
+            ))
+        for bus in st['bo'] or []:
+            plate = bus['bn']
+            buses.append(Bus(
+                plate=plate,
+                station_idx=i,
+                station_name=stop_names[i],
+                next_station_name=stop_names[i+1] if i + 1 < len(stop_names) else "",
+                on_station=False,
                 route_id=route_id,
                 route_name=route_name
             ))

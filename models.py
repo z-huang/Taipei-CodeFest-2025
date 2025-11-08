@@ -29,6 +29,10 @@ class RouteDemandResponse(BaseModel):
     gb: int
     demands: list[StopDemand]
 
+class DriverStatusResponse(BaseModel):
+    next_stop_name: str
+    board_count: int
+    alight_count: int
 
 class EtaResponse(BaseModel):
     eta: list[int]
