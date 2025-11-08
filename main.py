@@ -2,14 +2,17 @@ from fastapi import FastAPI, HTTPException, Response
 
 from data import get_route
 from models import *
-from database import *
+from database import DriverRoutesDB
 
 app = FastAPI()
+
+db: DriverRoutesDB
 
 
 @app.on_event("startup")
 async def startup_event() -> None:
-    init_db()
+    global db
+    db = DriverRoutesDB()
 
 
 def _normalize_plate(plate: str) -> str:
@@ -21,7 +24,7 @@ async def root():
     return {"message": "Hello World"}
 
 
-@app.get(f"/api/route_info/", response_model=RouteInfoResponse)
+@app.get(f"/api/route_info", response_model=RouteInfoResponse)
 async def fetch_route_info(route_id: str, gb: int) -> RouteInfoResponse:
     route = get_route(route_id, gb)
 
@@ -36,7 +39,7 @@ async def fetch_route_info(route_id: str, gb: int) -> RouteInfoResponse:
     )
 
 
-@app.post("/api/driver/onboard/", response_model=BusInfoResponse)
+@app.post("/api/driver/onboard", response_model=BusInfoResponse)
 async def submit_driver_route(route_id: str, plate: str, gb: int) -> BusInfoResponse:
     normalized_plate = _normalize_plate(plate)
     route = get_route(route_id, gb)
@@ -45,14 +48,14 @@ async def submit_driver_route(route_id: str, plate: str, gb: int) -> BusInfoResp
         raise HTTPException(status_code=404, detail="Bus not found")
 
     stop_list = [stop.name for stop in route.stops]
-    record = save_driver_route(
+    record = db.save_driver_route(
         plate=normalized_plate,
         route_id=route_id,
         gb=gb,
         route_name=route.name,
         stop_list=stop_list,
     )
-    ensure_route_stop_entries(route_id, gb, stop_list)
+    db.ensure_route_stop_entries(route_id, gb, stop_list)
 
     return BusInfoResponse(
         plate=record["plate"],
@@ -63,21 +66,21 @@ async def submit_driver_route(route_id: str, plate: str, gb: int) -> BusInfoResp
     )
 
 
-@app.post("/api/passenger/board/")
+@app.post("/api/passenger/board")
 async def passenger_board(route_id: str, gb: int, stop_id: int) -> Response:
     route = get_route(route_id, gb)
 
     if not route.stops:
         raise HTTPException(status_code=404, detail="Route not found")
 
-    ensure_route_stop_entries(
+    db.ensure_route_stop_entries(
         route_id,
         gb,
         [stop.name for stop in route.stops],
     )
 
     try:
-        increment_boarding(route_id, gb, stop_id, 1)
+        db.update_passenger_action(route_id, gb, stop_id, 'board', 1)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except LookupError as exc:
@@ -86,16 +89,16 @@ async def passenger_board(route_id: str, gb: int, stop_id: int) -> Response:
     return Response(status_code=200)
 
 
-@app.post("/api/passenger/alight/")
+@app.post("/api/passenger/alight")
 async def passenger_alight(plate: str, stop_id: int) -> Response:
     normalized_plate = _normalize_plate(plate)
-    record = get_driver_route_by_plate(normalized_plate)
+    record = db.get_driver_route_by_plate(normalized_plate)
 
     if record is None:
         raise HTTPException(status_code=404, detail="Bus not found")
 
     try:
-        increment_alighting(record["route_id"], record["gb"], stop_id, 1)
+        db.update_passenger_action(record["route_id"], record["gb"], stop_id, 'alight', 1)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except LookupError as exc:
@@ -116,10 +119,10 @@ async def passenger_status(route_id: str, gb: int, stop_id: int) -> PassengerSta
     return PassengerStatusResponse(arriving=arriving)
 
 
-@app.get("/api/route_info/plate/", response_model=BusInfoResponse)
+@app.get("/api/route_info/plate", response_model=BusInfoResponse)
 async def get_bus_info(plate: str) -> BusInfoResponse:
     normalized_plate = _normalize_plate(plate)
-    record = get_driver_route_by_plate(normalized_plate)
+    record = db.get_driver_route_by_plate(normalized_plate)
 
     if record is None:
         raise HTTPException(status_code=404, detail="Bus not found")
@@ -133,10 +136,10 @@ async def get_bus_info(plate: str) -> BusInfoResponse:
     )
 
 
-@app.delete("/api/driver/delete/")
+@app.delete("/api/driver/delete")
 async def delete_driver(plate: str) -> Response:
     normalized_plate = _normalize_plate(plate)
-    deleted = delete_driver_route(normalized_plate)
+    deleted = db.delete_driver_route(normalized_plate)
 
     if not deleted:
         raise HTTPException(status_code=404, detail="Bus not found")
@@ -144,9 +147,9 @@ async def delete_driver(plate: str) -> Response:
     return Response(status_code=204)
 
 
-@app.get("/api/route_demand/", response_model=RouteDemandResponse)
+@app.get("/api/route_demand", response_model=RouteDemandResponse)
 async def get_route_demand(route_id: str, gb: int) -> RouteDemandResponse:
-    demand_rows = query_route_demands(route_id, gb)
+    demand_rows = db.query_route_demands(route_id, gb)
 
     if not demand_rows:
         raise HTTPException(status_code=404, detail="Demand data not found")
@@ -170,13 +173,13 @@ async def get_route_demand(route_id: str, gb: int) -> RouteDemandResponse:
 @app.get("/api/driver/status", response_model=DriverStatusResponse)
 async def get_driver_status(plate: str) -> DriverStatusResponse:
     normalized_plate = _normalize_plate(plate)
-    record = get_driver_route_by_plate(normalized_plate)
+    record = db.get_driver_route_by_plate(normalized_plate)
     if record is None:
         raise HTTPException(status_code=404, detail="Bus not found")
     route = get_route(record["route_id"], record["gb"])
     bus = route.get_bus_by_plate(normalized_plate)
 
-    reset_stop_counts(bus.route_id, record["gb"], bus.station_idx + 1)
+    db.reset_stop_counts(bus.route_id, record["gb"], bus.station_idx + 1)
 
     if bus is None:
         raise HTTPException(status_code=404, detail="Bus not found")
@@ -188,7 +191,7 @@ async def get_driver_status(plate: str) -> DriverStatusResponse:
     )
 
 
-@app.get("/api/route_info/eta/")
+@app.get("/api/route_info/eta")
 async def get_eta(route_id: str, gb: int) -> EtaResponse:
     route = get_route(route_id, gb)
     if not route.stops:
