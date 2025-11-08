@@ -67,7 +67,7 @@ async def submit_driver_route(route_id: str, plate: str, gb: int) -> BusInfoResp
 
 
 @app.post("/api/passenger/board/")
-async def passenger_board(route_id: str, gb: int, stop_index: int) -> Response:
+async def passenger_board(route_id: str, gb: int, stop_id: int) -> Response:
     route = get_route(route_id, gb)
 
     if not route.stops:
@@ -80,7 +80,7 @@ async def passenger_board(route_id: str, gb: int, stop_index: int) -> Response:
     )
 
     try:
-        increment_boarding(route_id, gb, stop_index, 1)
+        increment_boarding(route_id, gb, stop_id, 1)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except LookupError as exc:
@@ -90,7 +90,7 @@ async def passenger_board(route_id: str, gb: int, stop_index: int) -> Response:
 
 
 @app.post("/api/passenger/alight/")
-async def passenger_alight(plate: str, stop_index: int) -> Response:
+async def passenger_alight(plate: str, stop_id: int) -> Response:
     normalized_plate = _normalize_plate(plate)
     record = get_driver_route_by_plate(normalized_plate)
 
@@ -98,7 +98,7 @@ async def passenger_alight(plate: str, stop_index: int) -> Response:
         raise HTTPException(status_code=404, detail="Bus not found")
 
     try:
-        increment_alighting(record["route_id"], record["gb"], stop_index, 1)
+        increment_alighting(record["route_id"], record["gb"], stop_id, 1)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except LookupError as exc:
