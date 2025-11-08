@@ -1,10 +1,19 @@
 from fastapi import FastAPI, HTTPException, Response
+from fastapi.middleware.cors import CORSMiddleware
 
 from data import get_route
 from models import *
 from database import DriverRoutesDB
 
 app = FastAPI()
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 db: DriverRoutesDB
 
@@ -107,7 +116,7 @@ async def passenger_alight(plate: str, stop_id: int) -> Response:
     return Response(status_code=200)
 
 
-@app.get("/api/passenger/status")
+@app.get("/api/passenger/status/")
 async def passenger_status(route_id: str, gb: int, stop_id: int) -> PassengerStatusResponse:
     route = get_route(route_id, gb)
     arriving = False
@@ -136,7 +145,7 @@ async def get_bus_info(plate: str) -> BusInfoResponse:
     )
 
 
-@app.delete("/api/driver/delete")
+@app.post("/api/driver/offboard")
 async def delete_driver(plate: str) -> Response:
     normalized_plate = _normalize_plate(plate)
     deleted = db.delete_driver_route(normalized_plate)
@@ -170,7 +179,7 @@ async def get_route_demand(route_id: str, gb: int) -> RouteDemandResponse:
     )
 
 
-@app.get("/api/driver/status", response_model=DriverStatusResponse)
+@app.get("/api/driver/status/", response_model=DriverStatusResponse)
 async def get_driver_status(plate: str) -> DriverStatusResponse:
     normalized_plate = _normalize_plate(plate)
     record = db.get_driver_route_by_plate(normalized_plate)
@@ -179,10 +188,10 @@ async def get_driver_status(plate: str) -> DriverStatusResponse:
     route = get_route(record["route_id"], record["gb"])
     bus = route.get_bus_by_plate(normalized_plate)
 
-    db.reset_stop_counts(bus.route_id, record["gb"], bus.station_idx + 1)
-
     if bus is None:
         raise HTTPException(status_code=404, detail="Bus not found")
+
+    db.reset_stop_counts(bus.route_id, record["gb"], bus.station_idx + 1)
 
     return DriverStatusResponse(
         next_stop_name=bus.next_station_name,
