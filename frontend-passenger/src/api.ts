@@ -1,8 +1,12 @@
 // API 基礎配置
-// 使用相對路徑，讓 Vite proxy 處理轉發
-// 這樣可以避免混合內容（Mixed Content）問題
-const API_BASE_URL = '';
-console.log('API_BASE_URL: (using Vite proxy)', API_BASE_URL || '/api');
+// 開發環境：使用相對路徑，讓 Vite proxy 處理（避免 CORS 和混合內容問題）
+// 生產環境：使用環境變數中的完整 URL
+const API_BASE_URL = import.meta.env.DEV 
+  ? '' // 開發環境強制使用相對路徑，通過 Vite proxy（避免 HTTPS 頁面載入 HTTP 資源的問題）
+  : (import.meta.env.VITE_API_BASE_URL || ''); // 生產環境使用完整 URL
+console.log('API_BASE_URL:', API_BASE_URL || '(using relative path via Vite proxy)');
+console.log('Environment:', import.meta.env.DEV ? 'development' : 'production');
+console.log('VITE_API_BASE_URL env:', import.meta.env.VITE_API_BASE_URL || '(not set)');
 
 // API 響應類型定義
 export interface RouteInfo {
@@ -26,11 +30,19 @@ export interface RouteETA {
  * 取得指定公車的名稱與站點列表
  */
 export async function getRouteInfo(routeId: string, gb: number): Promise<RouteInfo> {
-  const url = `${API_BASE_URL}/api/route_info/?route_id=${encodeURIComponent(routeId)}&gb=${gb}`;
+  // 移除尾隨斜杠，避免 301 重定向
+  const url = `${API_BASE_URL}/api/route_info?route_id=${encodeURIComponent(routeId)}&gb=${gb}`;
   console.log('Fetching route info:', url);
+  console.log('Full URL (window.location):', window.location.href);
+  console.log('API_BASE_URL value:', API_BASE_URL);
   
   try {
-    const response = await fetch(url);
+    // 確保使用相對路徑時，請求會通過 Vite 代理
+    const response = await fetch(url, {
+      method: 'GET',
+      credentials: 'omit', // 避免 CORS 問題
+      mode: 'cors', // 允許 CORS
+    });
     console.log('Response status:', response.status, response.statusText);
     console.log('Response headers:', Object.fromEntries(response.headers.entries()));
     
@@ -84,7 +96,7 @@ export async function getRouteInfo(routeId: string, gb: number): Promise<RouteIn
 export async function getRouteInfoByPlate(plate: string): Promise<RouteInfoByPlate> {
   // Mock backend converts plate to uppercase, so we do the same
   const cleanedPlate = plate.trim().toUpperCase().replace(/[-\s]/g, '');
-  const url = `${API_BASE_URL}/api/route_info/plate/?plate=${encodeURIComponent(cleanedPlate)}`;
+  const url = `${API_BASE_URL}/api/route_info/plate?plate=${encodeURIComponent(cleanedPlate)}`;
   console.log('Fetching route info by plate:', url);
   
   try {
@@ -137,7 +149,7 @@ export async function getRouteInfoByPlate(plate: string): Promise<RouteInfoByPla
  * 發送上車請求
  */
 export async function boardBus(routeId: string, gb: number, stopId: number): Promise<void> {
-  const url = `${API_BASE_URL}/api/passenger/board/?route_id=${encodeURIComponent(routeId)}&gb=${gb}&stop_id=${stopId}`;
+  const url = `${API_BASE_URL}/api/passenger/board?route_id=${encodeURIComponent(routeId)}&gb=${gb}&stop_id=${stopId}`;
   const response = await fetch(url, {
     method: 'POST',
   });
@@ -168,7 +180,7 @@ export async function boardBus(routeId: string, gb: number, stopId: number): Pro
  * 取得路線的 ETA（預估到達時間）
  */
 export async function getRouteETA(routeId: string, gb: number): Promise<RouteETA> {
-  const url = `${API_BASE_URL}/api/route_info/eta/?route_id=${encodeURIComponent(routeId)}&gb=${gb}`;
+  const url = `${API_BASE_URL}/api/route_info/eta?route_id=${encodeURIComponent(routeId)}&gb=${gb}`;
   console.log('Fetching route ETA:', url);
   
   try {
@@ -223,7 +235,7 @@ export async function getRouteETA(routeId: string, gb: number): Promise<RouteETA
 export async function alightBus(plate: string, stopId: number): Promise<void> {
   // Mock backend converts plate to uppercase, so we do the same
   const cleanedPlate = plate.trim().toUpperCase().replace(/[-\s]/g, '');
-  const url = `${API_BASE_URL}/api/passenger/alight/?plate=${encodeURIComponent(cleanedPlate)}&stop_id=${stopId}`;
+  const url = `${API_BASE_URL}/api/passenger/alight?plate=${encodeURIComponent(cleanedPlate)}&stop_id=${stopId}`;
   const response = await fetch(url, {
     method: 'POST',
   });

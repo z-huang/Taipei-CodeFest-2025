@@ -223,12 +223,12 @@ export default function QRScannerPage({ onNavigate }: QRScannerPageProps) {
   return (
     <div className="min-h-screen bg-[#E3E7E9] flex flex-col">
       {/* Top banner */}
-      <header className="bg-[#5AB4C5] text-white">
-        <div className="max-w-md mx-auto px-5 py-6 text-center">
-          <p className="text-2xl font-bold leading-tight text-white">哈囉！乘客！</p>
-          <p className="leading-tight text-white">Dear Passenger,</p>
-          <p className="mt-2 leading-tight text-white">請掃描公車站QR Code</p>
-          <p className="leading-tight text-white">Please scan the bus station QR Code</p>
+      <header className="bg-[#71C5D5] text-white" style={{ backgroundColor: '#71C5D5' }}>
+        <div className="max-w-md mx-auto px-5 py-6 text-center" style={{ color: 'white' }}>
+          <p className="text-2xl font-bold leading-tight" style={{ color: 'white' }}>哈囉！乘客！</p>
+          <p className="leading-tight" style={{ color: 'white' }}>Dear Passenger,</p>
+          <p className="mt-2 leading-tight" style={{ color: 'white' }}>請掃描公車站QR Code</p>
+          <p className="leading-tight" style={{ color: 'white' }}>Please scan the bus station QR Code</p>
         </div>
       </header>
 
@@ -272,25 +272,37 @@ export default function QRScannerPage({ onNavigate }: QRScannerPageProps) {
       </main>
 
       {/* Bottom Button Bar - Fixed to bottom, 1/5 of screen height */}
-      <footer className="bg-[#5AB4C5] mt-auto h-[20vh] flex items-center">
-        <div className="max-w-md w-20 mx-auto px-30">
+      {/* <footer className="bg-[#5AB4C5] mt-auto h-[20vh] flex items-center">
+        <div className="max-w-md w-30 mx-auto px-5">
           {!scanning ? (
             <button
               onClick={startScan}
-              className="w-full rounded-3xl border border-black/20 bg-[#E3E7E9] text-black px-6 py-6 text-2xl font-medium shadow hover:opacity-90 active:translate-y-[1px]"
+              className="w-30 rounded-3xl border border-black/20 bg-[#E3E7E9] text-black px-6 font-medium shadow hover:opacity-90 active:translate-y-[1px]"
+              style={{ paddingTop: '1.75rem', paddingBottom: '1.75rem', fontSize: '1.2rem' }}
             >
               Scan the QRCode
             </button>
           ) : (
             <button
               onClick={stopScan}
-              className="w-full rounded-3xl border border-gray-300 bg-[#E3E7E9] text-black px-6 py-6 text-2xl font-medium shadow hover:opacity-90 active:translate-y-[1px]"
+              className="w-30 rounded-3xl border border-gray-300 bg-[#E3E7E9] text-black px-6 font-medium shadow hover:opacity-90 active:translate-y-[1px]"
+              style={{ paddingTop: '1.75rem', paddingBottom: '1.75rem', fontSize: '1.2rem' }}
             >
               Stop scanning
             </button>
           )}
         </div>
-      </footer>
+      </footer> */}
+      <footer className="bg-[#5AB4C5] mt-auto h-[22vh] flex items-center">
+        <div className="max-w-md mx-auto px-5 w-half">
+            {!scanning ? (
+            <CuteButton onClick={startScan} label="Scan the QRCode" size="xl" />
+            ) : (
+            <CuteButton onClick={stopScan} label="Stop scanning" variant="secondary" size="xl" />
+            )}
+        </div>
+        </footer>
+
     </div>
   );
 }
@@ -307,6 +319,58 @@ function Corner({ position }: { position: "tl" | "tr" | "bl" | "br" }) {
   }[position];
   return <div className={`${base} ${color} ${pos}`} />;
 }
+
+function CuteButton({
+  label,
+  onClick,
+  variant = "primary",
+  size = "xl",
+}: {
+  label: string;
+  onClick: () => void;
+  variant?: "primary" | "secondary";
+  size?: "md" | "lg" | "xl";
+}) {
+  const sizeCls =
+    size === "xl"
+      ? // 超厚 + 大字 + 觸控友善
+        "min-h-[70px] md:min-h-[78px] py-6 md:py-7 text-2xl md:text-3xl"
+      : size === "lg"
+      ? "min-h-[62px] py-5 text-xl md:text-2xl"
+      : "min-h-[56px] py-4 text-lg";
+
+  const base =
+    "relative w-full rounded-full px-6 font-semibold leading-none tracking-wide " +
+    "appearance-none select-none " + // 解除 iOS 預設膠囊樣式
+    "[-webkit-tap-highlight-color:transparent] " +
+    "transition-[transform,opacity,box-shadow] duration-200 active:translate-y-[1px] " +
+    "shadow-[0_12px_28px_rgba(0,0,0,0.12)] focus:outline-none focus:ring-4 " +
+    sizeCls;
+
+  const glossy =
+    "after:pointer-events-none after:absolute after:inset-x-0 after:top-0 after:h-1/2 " +
+    "after:bg-white/25 after:opacity-70 after:rounded-full after:blur-[2px]";
+
+  const primary =
+    "bg-gradient-to-r from-[#BFE7EF] to-[#E3E7E9] text-black " +
+    "ring-1 ring-black/10 hover:opacity-95 focus:ring-cyan-200";
+
+  const secondary =
+    "bg-white text-black ring-1 ring-black/10 hover:bg-white/95 focus:ring-cyan-200";
+
+  return (
+    <button
+      onClick={onClick}
+      className={[base, glossy, variant === "primary" ? primary : secondary].join(" ")}
+    >
+      {/* 內陰影讓它看起來更厚 */}
+      <span className="absolute inset-0 rounded-full shadow-[inset_0_3px_8px_rgba(255,255,255,0.75),inset_0_-10px_20px_rgba(0,0,0,0.08)]" />
+      <span className="relative z-[1]">{label}</span>
+    </button>
+  );
+}
+
+
 
 // Type helper for scan type enum (not exported by default types)
 const Html5QrcodeScanType = {

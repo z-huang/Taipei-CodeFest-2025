@@ -76,74 +76,79 @@ export default function AlightPage({
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-white">
-      {/* Header */}
-      <header className="bg-[#5AB4C5] text-white" style={{ backgroundColor: '#5AB4C5' }}>
-        <div className="max-w-md mx-auto px-5 py-6" style={{ color: 'white' }}>
-          <p className="text-lg leading-tight" style={{ color: 'white' }}>
-            車牌：<span className="font-semibold" style={{ color: 'white' }}>{plate}</span>
+  <div className="h-screen flex flex-col bg-white">
+    {/* Top（固定） */}
+    <div className="basis-[15%] shrink-0 overflow-hidden">
+      <header
+        className="h-full bg-[#5AB4C5] text-white flex items-end"
+        style={{ backgroundColor: '#5AB4C5' }}
+      >
+        <div className="max-w-md mx-auto w-full px-5 py-4" style={{ color: 'white' }}>
+          <p className="text-lg leading-tight">
+            車牌：<span className="font-semibold">{plate}</span>
           </p>
-          <p className="text-lg leading-tight mt-1" style={{ color: 'white' }}>
-            路線：<span className="font-semibold" style={{ color: 'white' }}>{routeName}</span>
+          <p className="text-lg leading-tight mt-1">
+            路線：<span className="font-semibold">{routeName}</span>
           </p>
-          <p className="text-sm mt-2" style={{ color: 'rgba(255, 255, 255, 0.9)' }}>請選擇要下車的站牌</p>
+          <p className="text-sm mt-2 opacity-90">請選擇要下車的站牌</p>
         </div>
       </header>
 
-      {/* Divider */}
-      <div className="border-t border-gray-200"></div>
+      <div className="border-t border-gray-200" />
+    </div>
 
-      {/* Main Content Area - Select stop */}
-      <main className="flex-1 max-w-md w-full mx-auto px-4 py-4 overflow-y-auto">
-        <div className="space-y-2">
-          {stopList.map((stop, index) => {
-            const stopId = index + 1;
-            const isSelected = selectedStopId === stopId;
-            return (
-              <button
-                key={index}
-                onClick={() => setSelectedStopId(stopId)}
-                className={`w-full text-left rounded-xl px-4 py-3 min-h-[60px] flex items-center transition-all ${
-                  isSelected
-                    ? "bg-[#5AB4C5] text-white font-semibold shadow-sm"
-                    : "bg-[#E3E7E9] text-black hover:bg-[#D1D5D9]"
-                }`}
-              >
-                <span>{stop}</span>
-                {isSelected && (
-                  <span className="ml-auto text-sm">✓ 已選擇</span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      </main>
+    {/* Middle（可捲動） */}
+    <main
+      className="flex-1 max-w-md w-full mx-auto px-4 py-4 overflow-y-auto"
+      style={{ WebkitOverflowScrolling: 'touch' }} // iOS 慣性捲動
+    >
+      <div className="space-y-2">
+        {stopList.map((stop, index) => {
+          const stopId = index + 1;
+          const isSelected = selectedStopId === stopId;
 
-      {/* Divider */}
-      <div className="border-t border-gray-200"></div>
+          return (
+            <button
+              key={index}
+              onClick={() => setSelectedStopId(stopId)}
+              className={`w-full text-left rounded-xl px-4 py-3 min-h-[60px] flex items-center transition-all ${
+                isSelected
+                  ? 'bg-[#5AB4C5] text-white font-semibold shadow-sm'
+                  : 'bg-[#E3E7E9] text-black hover:bg-[#D1D5D9]'
+              }`}
+            >
+              <span>{stop}</span>
+              {isSelected && <span className="ml-auto text-sm">✓ 已選擇</span>}
+            </button>
+          );
+        })}
+      </div>
 
-      {/* Error message */}
+      {/* 錯誤訊息放中間區，避免被底部覆蓋 */}
       {error && (
-        <div className="max-w-md mx-auto px-4 pt-4">
+        <div className="pt-4">
           <div className="bg-white border border-red-200 text-red-600 p-3 rounded-xl text-sm">
             {error}
           </div>
         </div>
       )}
+      {/* 讓底部按鈕有空間（避免最後一項被遮到） */}
+      <div className="h-4" />
+    </main>
 
-      {/* Bottom Button */}
-      <footer className="bg-white border-t border-gray-100">
-        <div className="max-w-md mx-auto px-4 py-5">
-          <button
-            onClick={handleAlight}
-            disabled={loading || !selectedStopId}
-            className="w-full rounded-xl bg-[#5AB4C5] text-white px-6 py-4 text-lg font-medium shadow-sm hover:opacity-90 active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {loading ? "處理中..." : "預先按鈴"}
-          </button>
-        </div>
-      </footer>
-    </div>
-  );
+    {/* Bottom（固定） */}
+    <footer className="basis-[8.3333%] shrink-0 bg-[#5AB4C5] border-t border-[#5AB4C5]">
+      <div className="h-full max-w-md mx-auto px-4 flex items-center justify-center pb-[env(safe-area-inset-bottom)]">
+        <button
+          onClick={handleAlight}
+          disabled={loading || !selectedStopId}
+          className="w-full rounded-xl bg-white text-[#166573] px-6 py-4 text-lg font-semibold shadow-sm hover:opacity-90 active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          {loading ? '處理中...' : '預先按鈴'}
+        </button>
+      </div>
+    </footer>
+  </div>
+);
 }
 
