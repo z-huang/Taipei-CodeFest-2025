@@ -23,7 +23,6 @@ class BoardRecord(TypedDict):
     route_id: str
     gb: int
     stop_index: int
-    stop_name: str
     board_count: int
     updated_at: str
 
@@ -32,7 +31,6 @@ class AlightRecord(TypedDict):
     route_id: str
     gb: int
     stop_index: int
-    stop_name: str
     plate: str
     alight_count: int
     updated_at: str
@@ -42,7 +40,6 @@ class StopInfoRecord(TypedDict):
     route_id: str
     gb: int
     stop_index: int
-    stop_name: str
     board_count: int
     alight_count: int
     updated_at: str
@@ -80,7 +77,6 @@ class DriverRoutesDB:
                 route_id TEXT NOT NULL,
                 gb INTEGER NOT NULL,
                 stop_index INTEGER NOT NULL,
-                stop_name TEXT NOT NULL,
                 board_count INTEGER NOT NULL DEFAULT 0,
                 updated_at TEXT NOT NULL,
                 PRIMARY KEY (route_id, gb, stop_index)
@@ -93,7 +89,6 @@ class DriverRoutesDB:
                 route_id TEXT NOT NULL,
                 gb INTEGER NOT NULL,
                 stop_index INTEGER NOT NULL,
-                stop_name TEXT NOT NULL,
                 plate TEXT NOT NULL,
                 alight_count INTEGER NOT NULL DEFAULT 0,
                 updated_at TEXT NOT NULL,
@@ -184,13 +179,12 @@ class DriverRoutesDB:
             self.conn.execute(
                 """
                 INSERT INTO route_stop_boards (
-                    route_id, gb, stop_index, stop_name, board_count, updated_at
-                ) VALUES (?, ?, ?, ?, 0, ?)
+                    route_id, gb, stop_index, board_count, updated_at
+                ) VALUES (?, ?, ?, 0, ?)
                 ON CONFLICT(route_id, gb, stop_index) DO UPDATE SET
-                    stop_name = excluded.stop_name,
                     updated_at = excluded.updated_at
                 """,
-                (route_id, gb, index, name, timestamp),
+                (route_id, gb, index, timestamp),
             )
         self.conn.commit()
 
@@ -200,18 +194,17 @@ class DriverRoutesDB:
             return
 
         timestamp = datetime.utcnow().isoformat()
-        cursor = self.conn.execute(
+        self.conn.execute(
             """
-            UPDATE route_stop_boards
-            SET board_count = board_count + ?, updated_at = ?
-            WHERE route_id = ? AND gb = ? AND stop_index = ?
+            INSERT INTO route_stop_boards (route_id, gb, stop_index, board_count, updated_at)
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(route_id, gb, stop_index) DO UPDATE SET
+                board_count = board_count + excluded.board_count,
+                updated_at = excluded.updated_at
             """,
-            (increment, timestamp, route_id, gb, stop_index),
+            (route_id, gb, stop_index, increment, timestamp),
         )
         self.conn.commit()
-
-        if cursor.rowcount == 0:
-            raise LookupError("stop not found for given route")
 
     def update_alight_demand(self, route_id: str, gb: int, stop_index: int, plate: str, increment: int) -> None:
         """Update alighting count for a specific stop and plate."""
@@ -219,18 +212,18 @@ class DriverRoutesDB:
             return
 
         timestamp = datetime.utcnow().isoformat()
-        cursor = self.conn.execute(
+
+        self.conn.execute(
             """
-            UPDATE route_stop_alights
-            SET alight_count = alight_count + ?, updated_at = ?
-            WHERE route_id = ? AND gb = ? AND stop_index = ? AND plate = ?
+            INSERT INTO route_stop_alights (route_id, gb, stop_index, plate, alight_count, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT(route_id, gb, stop_index, plate) DO UPDATE SET
+                alight_count = alight_count + excluded.alight_count,
+                updated_at = excluded.updated_at
             """,
-            (increment, timestamp, route_id, gb, stop_index, plate),
+            (route_id, gb, stop_index, plate, increment, timestamp),
         )
         self.conn.commit()
-
-        if cursor.rowcount == 0:
-            raise LookupError("alight record not found for given route, stop, and plate")
 
     def remove_previous_alights(self, route_id: str, gb: int, plate: str, current_stop_index: int) -> None:
         """Remove all alight records for a plate before the current stop index."""
@@ -243,9 +236,9 @@ class DriverRoutesDB:
         )
         self.conn.commit()
         if cursor.rowcount > 0:
-            print(f"Removed {cursor.rowcount} previous alight records for plate {plate} before stop {current_stop_index}")
+            print(
+                f"Removed {cursor.rowcount} previous alight records for plate {plate} before stop {current_stop_index}")
 
-    
     def query_stop_info(self, route_id: str, gb: int, stop_index: int, plate: str) -> Optional[StopInfoRecord]:
         """Query board and alight information for a specific stop and plate."""
         row = self.conn.execute(
@@ -254,7 +247,6 @@ class DriverRoutesDB:
                 b.route_id, 
                 b.gb, 
                 b.stop_index, 
-                b.stop_name, 
                 b.board_count, 
                 COALESCE(a.alight_count, 0) as alight_count,
                 MAX(COALESCE(a.updated_at, b.updated_at)) as updated_at
@@ -270,7 +262,6 @@ class DriverRoutesDB:
                 route_id=row["route_id"],
                 gb=row["gb"],
                 stop_index=row["stop_index"],
-                stop_name=row["stop_name"],
                 board_count=row["board_count"],
                 alight_count=row["alight_count"],
                 updated_at=row["updated_at"],
@@ -296,7 +287,9 @@ class DriverRoutesDB:
 
     def get_active_routes(self) -> List[Tuple[str, int]]:
         """Get all active routes (routes with onboard drivers)."""
-        rows = self.conn.execute("SELECT DISTINCT route_id, gb FROM driver_routes").fetchall()
+        rows = self.conn.execute(
+            "SELECT DISTINCT route_id, gb FROM driver_routes").fetchall()
         return [(row["route_id"], row["gb"]) for row in rows]
+
 
 db: Optional[DriverRoutesDB] = None
