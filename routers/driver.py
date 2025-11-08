@@ -68,12 +68,10 @@ async def get_driver_status(plate: str) -> DriverStatusResponse:
     if bus is None:
         raise HTTPException(status_code=404, detail="Bus not found")
 
-    db.reset_stop_counts(bus.route_id, record["gb"], bus.station_idx + 1)
-
     # Get the demand for the next stop
-    demand = db.query_route_demand(bus.route_id, record["gb"], bus.station_idx + 1)
-    board_count = demand.board_count if demand else 0
-    alight_count = demand.alight_count if demand else 0
+    stop_info = db.query_stop_info(bus.route_id, record["gb"], bus.station_idx + 1, normalized_plate)
+    board_count = stop_info.board_count if stop_info else 0
+    alight_count = stop_info.alight_count if stop_info else 0
 
     return DriverStatusResponse(
         next_stop_name=bus.next_station_name,

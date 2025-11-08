@@ -28,10 +28,8 @@ async def background_task() -> None:
                 print(f"Updated route: {route.name} ({route_id}, {gb}), buses: {len(route.buses)}")
                 for bus in route.buses:
                     if bus.on_station:
-                        demand = db.query_route_demand(route_id, gb, bus.station_idx)
-                        if demand and demand["board_count"] > 0:
-                            db.reset_board_count(route_id, gb, bus.station_idx)
-                            print(f"Reset board count for route {route_id} {gb} stop {bus.station_idx}")
+                        db.reset_board_count(route_id, gb, bus.station_idx)
+                        print(f"Reset board count for route {route_id} {gb} stop {bus.station_idx}")
                         
                     # Remove previous alights for this bus
                     db.remove_previous_alights(route_id, gb, bus.plate, bus.station_idx)
