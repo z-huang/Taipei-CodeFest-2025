@@ -95,7 +95,7 @@ def get_route(route_id, gb) -> Route:
                 from_station=i,
                 from_station_name=stop_names[i],
                 to_station=i + 1,
-                to_station_name=stop_names[i + 1],
+                to_station_name=stop_names[i + 1] if i + 1 < len(stop_names) else "",
                 route_id=route_id,
                 route_name=route_name
             ))
