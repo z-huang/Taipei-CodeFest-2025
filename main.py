@@ -1,11 +1,15 @@
 from fastapi import FastAPI, HTTPException, Response
 
 from data import get_route
-from models import DriverRouteSubmission, RouteInfoResponse, BusInfoResponse
+from models import BusInfoResponse, EtaResponse, RouteDemandResponse, RouteInfoResponse, StopDemand
 from database import (
     init_db,
     save_driver_route,
     get_driver_route_by_plate,
+    ensure_route_stop_entries,
+    increment_boarding,
+    increment_alighting,
+    get_route_demands,
 )
 
 app = FastAPI()
@@ -13,7 +17,6 @@ app = FastAPI()
 @app.on_event("startup")
 async def startup_event() -> None:
     init_db()
-
 
 def _normalize_plate(plate: str) -> str:
     return plate.replace('-', '').upper()
@@ -37,9 +40,9 @@ async def fetch_route_info(route_id: str, gb: int) -> RouteInfoResponse:
     )
 
 @app.post("/api/driver/onboard/", response_model=BusInfoResponse)
-async def submit_driver_route(payload: DriverRouteSubmission) -> BusInfoResponse:
-    normalized_plate = _normalize_plate(payload.plate)
-    route = get_route(payload.route_id, payload.gb)
+async def submit_driver_route(route_id: str, plate: str, gb: int) -> BusInfoResponse:
+    normalized_plate = _normalize_plate(plate)
+    route = get_route(route_id, gb)
 
     if not route.stops:
         raise HTTPException(status_code=404, detail="Bus not found")
@@ -47,11 +50,12 @@ async def submit_driver_route(payload: DriverRouteSubmission) -> BusInfoResponse
     stop_list = [stop.name for stop in route.stops]
     record = save_driver_route(
         plate=normalized_plate,
-        route_id=payload.route_id,
-        gb=payload.gb,
+        route_id=route_id,
+        gb=gb,
         route_name=route.name,
         stop_list=stop_list,
     )
+    ensure_route_stop_entries(route_id, gb, stop_list)
 
     return BusInfoResponse(
         plate=record["plate"],
@@ -63,11 +67,43 @@ async def submit_driver_route(payload: DriverRouteSubmission) -> BusInfoResponse
 
 
 @app.post("/api/passenger/board/")
-async def passenger_board(route_id: str, gb: int, stop_id: int) -> Response:
+async def passenger_board(route_id: str, gb: int, stop_index: int) -> Response:
+    route = get_route(route_id, gb)
+
+    if not route.stops:
+        raise HTTPException(status_code=404, detail="Route not found")
+
+    ensure_route_stop_entries(
+        route_id,
+        gb,
+        [stop.name for stop in route.stops],
+    )
+
+    try:
+        increment_boarding(route_id, gb, stop_index, 1)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail="Stop not found") from exc
+
     return Response(status_code=200)
 
+
 @app.post("/api/passenger/alight/")
-async def passenger_alight(plate: str, stop_id: int) -> Response:
+async def passenger_alight(plate: str, stop_index: int) -> Response:
+    normalized_plate = _normalize_plate(plate)
+    record = get_driver_route_by_plate(normalized_plate)
+
+    if record is None:
+        raise HTTPException(status_code=404, detail="Bus not found")
+
+    try:
+        increment_alighting(record["route_id"], record["gb"], stop_index, 1)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail="Stop not found") from exc
+
     return Response(status_code=200)
 
 
@@ -86,3 +122,34 @@ async def get_bus_info(plate: str) -> BusInfoResponse:
         route_name=record["route_name"],
         stop_list=record["stop_list"],
     )
+
+
+@app.get("/api/route_demand/", response_model=RouteDemandResponse)
+async def get_route_demand(route_id: str, gb: int) -> RouteDemandResponse:
+    demand_rows = get_route_demands(route_id, gb)
+
+    if not demand_rows:
+        raise HTTPException(status_code=404, detail="Demand data not found")
+
+    return RouteDemandResponse(
+        route_id=route_id,
+        gb=gb,
+        demands=[
+            StopDemand(
+                stop_index=row["stop_index"],
+                stop_name=row["stop_name"],
+                board_count=row["board_count"],
+                alight_count=row["alight_count"],
+                updated_at=row["updated_at"],
+            )
+            for row in demand_rows
+        ],
+    )
+
+
+@app.get("/api/route_info/eta/")
+async def get_eta(route_id: str, gb: int) -> EtaResponse:
+    route = get_route(route_id, gb)
+    if not route.stops:
+        raise HTTPException(status_code=404, detail="Route not found")
+    return EtaResponse(eta=[stop.eta for stop in route.stops])

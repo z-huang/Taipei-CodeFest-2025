@@ -1,4 +1,3 @@
-from datetime import datetime
 from pydantic import BaseModel
 
 
@@ -7,7 +6,8 @@ class RouteInfoResponse(BaseModel):
     gb: int
     route_name: str
     stop_list: list[str]
-    
+
+
 class BusInfoResponse(BaseModel):
     plate: str
     route_id: str
@@ -15,16 +15,20 @@ class BusInfoResponse(BaseModel):
     route_name: str
     stop_list: list[str]
 
-class DriverRouteSubmission(BaseModel):
-    plate: str
-    route_id: str
-    gb: int
+
+class StopDemand(BaseModel):
+    stop_index: int
+    stop_name: str
+    board_count: int
+    alight_count: int
+    updated_at: str
 
 
-class DriverRouteResponse(BaseModel):
-    driver_id: str
+class RouteDemandResponse(BaseModel):
     route_id: str
     gb: int
-    route_name: str
-    recorded_at: datetime
-    message: str
+    demands: list[StopDemand]
+
+
+class EtaResponse(BaseModel):
+    eta: list[int]
