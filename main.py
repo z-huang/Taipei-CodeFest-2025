@@ -106,19 +106,12 @@ async def passenger_alight(plate: str, stop_id: int) -> Response:
 
 @app.get("/api/passenger/status")
 async def passenger_status(route_id: str, gb: int, stop_id: int) -> PassengerStatusResponse:
-    demand = query_route_demand(route_id, gb, stop_id)
-    if demand is None:
-        return PassengerStatusResponse(arriving=False)
-
     route = get_route(route_id, gb)
     arriving = False
     for bus in route.buses:
         if bus.station_idx + 1 == stop_id:
             arriving = True
             break
-
-    if arriving:
-        decrement_boarding(route_id, gb, stop_id, 1)
 
     return PassengerStatusResponse(arriving=arriving)
 
@@ -149,22 +142,6 @@ async def delete_driver(plate: str) -> Response:
         raise HTTPException(status_code=404, detail="Bus not found")
 
     return Response(status_code=204)
-
-
-@app.post("/api/driver/reset_counts/")
-async def reset_driver_counts(plate: str, stop_id: int) -> Response:
-    normalized_plate = _normalize_plate(plate)
-    record = get_driver_route_by_plate(normalized_plate)
-
-    if record is None:
-        raise HTTPException(status_code=404, detail="Bus not found")
-
-    try:
-        reset_stop_counts(record["route_id"], record["gb"], stop_id)
-    except LookupError as exc:
-        raise HTTPException(status_code=404, detail="Stop not found") from exc
-
-    return Response(status_code=200)
 
 
 @app.get("/api/route_demand/", response_model=RouteDemandResponse)
@@ -198,6 +175,8 @@ async def get_driver_status(plate: str) -> DriverStatusResponse:
         raise HTTPException(status_code=404, detail="Bus not found")
     route = get_route(record["route_id"], record["gb"])
     bus = route.get_bus_by_plate(normalized_plate)
+
+    reset_stop_counts(bus.route_id, record["gb"], bus.station_idx + 1)
 
     if bus is None:
         raise HTTPException(status_code=404, detail="Bus not found")
