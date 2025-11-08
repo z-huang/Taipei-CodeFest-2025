@@ -1,10 +1,17 @@
 from fastapi import APIRouter, HTTPException, Response
 
 from data import get_route
-from database import db
+import database
+from database import DriverRoutesDB
 from models import PassengerStatusResponse
 
 router = APIRouter(prefix="/api/passenger")
+
+
+def _require_db() -> DriverRoutesDB:
+    if database.db is None:
+        raise HTTPException(status_code=500, detail="Database not initialized")
+    return database.db
 
 
 @router.post("/board")
@@ -14,6 +21,7 @@ async def passenger_board(route_id: str, gb: int, stop_id: int) -> Response:
     if not route.stops:
         raise HTTPException(status_code=404, detail="Route not found")
 
+    db = _require_db()
     db.ensure_route_stop_entries(
         route_id,
         gb,
@@ -34,6 +42,7 @@ async def passenger_board(route_id: str, gb: int, stop_id: int) -> Response:
 async def passenger_alight(plate: str, stop_id: int) -> Response:
     from utils import normalize_plate
     normalized_plate = normalize_plate(plate)
+    db = _require_db()
     record = db.get_driver_route_by_plate(normalized_plate)
 
     if record is None:

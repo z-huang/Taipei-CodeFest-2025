@@ -1,11 +1,18 @@
 from fastapi import APIRouter, HTTPException, Response
 
 from data import get_route
-from database import db
+import database
+from database import DriverRoutesDB
 from models import BusInfoResponse, DriverStatusResponse
 from utils import normalize_plate
 
 router = APIRouter(prefix="/api/driver")
+
+
+def _require_db() -> DriverRoutesDB:
+    if database.db is None:
+        raise HTTPException(status_code=500, detail="Database not initialized")
+    return database.db
 
 
 @router.post("/onboard", response_model=BusInfoResponse)
@@ -17,6 +24,7 @@ async def submit_driver_route(route_id: str, plate: str, gb: int) -> BusInfoResp
         raise HTTPException(status_code=404, detail="Bus not found")
 
     stop_list = [stop.name for stop in route.stops]
+    db = _require_db()
     record = db.save_driver_route(
         plate=normalized_plate,
         route_id=route_id,
@@ -38,6 +46,7 @@ async def submit_driver_route(route_id: str, plate: str, gb: int) -> BusInfoResp
 @router.post("/offboard")
 async def delete_driver(plate: str) -> Response:
     normalized_plate = normalize_plate(plate)
+    db = _require_db()
     deleted = db.delete_driver_route(normalized_plate)
 
     if not deleted:
@@ -49,6 +58,7 @@ async def delete_driver(plate: str) -> Response:
 @router.get("/status", response_model=DriverStatusResponse)
 async def get_driver_status(plate: str) -> DriverStatusResponse:
     normalized_plate = normalize_plate(plate)
+    db = _require_db()
     record = db.get_driver_route_by_plate(normalized_plate)
     if record is None:
         raise HTTPException(status_code=404, detail="Bus not found")

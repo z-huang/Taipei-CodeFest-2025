@@ -1,11 +1,18 @@
 from fastapi import APIRouter, HTTPException
 
 from data import get_route
-from database import db
+import database
+from database import DriverRoutesDB
 from models import RouteInfoResponse, BusInfoResponse, EtaResponse
 from utils import normalize_plate
 
 router = APIRouter(prefix="/api/route_info")
+
+
+def _require_db() -> DriverRoutesDB:
+    if database.db is None:
+        raise HTTPException(status_code=500, detail="Database not initialized")
+    return database.db
 
 
 @router.get("/", response_model=RouteInfoResponse)
@@ -26,6 +33,7 @@ async def fetch_route_info(route_id: str, gb: int) -> RouteInfoResponse:
 @router.get("/plate", response_model=BusInfoResponse)
 async def get_bus_info(plate: str) -> BusInfoResponse:
     normalized_plate = normalize_plate(plate)
+    db = _require_db()
     record = db.get_driver_route_by_plate(normalized_plate)
 
     if record is None:
