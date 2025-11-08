@@ -44,6 +44,54 @@ export default function App() {
 
   const onboardRetryRef = useRef(null)
   const statusPollRef = useRef(null)
+  const pendingOnboardRef = useRef(false)
+  const plateRef = useRef('')
+  const lastRestartAtRef = useRef(0)
+
+  // simple persistence keys
+  const STORAGE_ACTIVE = 'driver:activePlate'
+  const sessionKeyFor = (p) => `driver:${p}`
+
+  function saveSessionForPlate(p, info) {
+    try {
+      localStorage.setItem(STORAGE_ACTIVE, p)
+      localStorage.setItem(sessionKeyFor(p), JSON.stringify(info || {}))
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  function loadSessionForPlate(p) {
+    try {
+      const raw = localStorage.getItem(sessionKeyFor(p))
+      if (!raw) return null
+      return JSON.parse(raw)
+    } catch {
+      return null
+    }
+  }
+
+  function clearSessionForPlate(p) {
+    try {
+      localStorage.removeItem(STORAGE_ACTIVE)
+      localStorage.removeItem(sessionKeyFor(p))
+    } catch {
+      // ignore
+    }
+  }
+
+  // very small hash-based router: #/status/<plate> or #/
+  function getPlateFromHash() {
+    const hash = window.location.hash || ''
+    const m = hash.match(/^#\/status\/([^/?#]+)/)
+    return m ? decodeURIComponent(m[1]) : ''
+  }
+  function navigateToStatus(p) {
+    window.location.hash = `#/status/${encodeURIComponent(p)}`
+  }
+  function navigateHome() {
+    window.location.hash = '#/'
+  }
 
   const routeNames = useMemo(() => {
     return Object.keys(routeNameToCode).sort((a, b) => {
@@ -79,6 +127,65 @@ export default function App() {
     }
   }, [])
 
+  // keep latest trimmed plate in a ref for polling to avoid stale closures
+  useEffect(() => {
+    plateRef.current = plate.trim()
+  }, [plate])
+
+  // Sync UI from location on load and when hash changes
+  useEffect(() => {
+    function syncFromLocation() {
+      const p = getPlateFromHash()
+      if (p) {
+        // Enter running view with given plate
+        const upper = p.toUpperCase()
+        setPlate(upper)
+        // make sure immediate fetch sees latest plate without waiting another render
+        plateRef.current = upper
+        const saved = loadSessionForPlate(p)
+        if (saved) {
+          if (saved.routeName) setRouteName(saved.routeName)
+          if (saved.direction) setDirection(saved.direction)
+        }
+        setIsRunningView(true)
+        // Start polling unless we're in the middle of onboarding flow
+        if (!pendingOnboardRef.current) {
+          restartStatusPolling()
+        }
+      } else {
+        // Back to home/form
+        clearIntervals()
+        setIsRunningView(false)
+      }
+    }
+    syncFromLocation()
+    window.addEventListener('hashchange', syncFromLocation)
+    return () => {
+      window.removeEventListener('hashchange', syncFromLocation)
+    }
+  }, [])
+
+  // On reconnect or when app becomes visible/focused, fetch immediately and restart 20s cadence
+  useEffect(() => {
+    function triggerRestart() {
+      const p = getPlateFromHash()
+      if (p && !pendingOnboardRef.current) {
+        restartStatusPolling()
+      }
+    }
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') triggerRestart()
+    }
+    window.addEventListener('online', triggerRestart)
+    window.addEventListener('focus', triggerRestart)
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      window.removeEventListener('online', triggerRestart)
+      window.removeEventListener('focus', triggerRestart)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [])
+
   function clearIntervals() {
     if (onboardRetryRef.current) {
       clearInterval(onboardRetryRef.current)
@@ -100,8 +207,9 @@ export default function App() {
       if (res.status === 200) {
         setOnboardingMessage('')
         setOnboarded(true)
+        pendingOnboardRef.current = false
         // Start status polling ONLY after successful onboard
-        startStatusPolling()
+        restartStatusPolling()
         if (onboardRetryRef.current) {
           clearInterval(onboardRetryRef.current)
           onboardRetryRef.current = null
@@ -140,7 +248,9 @@ export default function App() {
   }
 
   async function fetchStatus() {
-    const url = `${API_BASE}/api/driver/status?plate=${encodeURIComponent(plate.trim())}`
+    const currentPlate = plateRef.current
+    if (!currentPlate) return
+    const url = `${API_BASE}/api/driver/status?plate=${encodeURIComponent(currentPlate)}`
     try {
       const res = await fetch(url)
       if (!res.ok) return
@@ -189,6 +299,22 @@ export default function App() {
     }, 20000)
   }
 
+  function restartStatusPolling() {
+    // throttle rapid restarts (StrictMode double effects, focus+hashchange on refresh)
+    const now = Date.now()
+    if (now - lastRestartAtRef.current < 800) return
+    lastRestartAtRef.current = now
+    if (statusPollRef.current) {
+      clearInterval(statusPollRef.current)
+      statusPollRef.current = null
+    }
+    // immediately fetch once, then restart 20s cadence
+    fetchStatus().catch(() => void 0)
+    statusPollRef.current = setInterval(() => {
+      fetchStatus().catch(() => void 0)
+    }, 20000)
+  }
+
   function handleConfirm(e) {
     e.preventDefault()
     if (!canSubmit) return
@@ -196,6 +322,11 @@ export default function App() {
     setOnboarded(false)
     setOnboardingMessage('')
     lastStopNameRef.current = ''
+    pendingOnboardRef.current = true
+    // persist session and move to status route
+    const p = plate.trim()
+    saveSessionForPlate(p, { routeName, direction })
+    navigateToStatus(p)
     // attempt onboard now; status polling will begin only after success
     postOnboard().catch(() => void 0)
   }
@@ -208,6 +339,10 @@ export default function App() {
       // ignore
     }
     clearIntervals()
+    pendingOnboardRef.current = false
+    // clear persisted session and route
+    clearSessionForPlate(plate.trim())
+    navigateHome()
     // reset to form
     setIsRunningView(false)
     setOnboarded(false)
