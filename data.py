@@ -18,11 +18,17 @@ class Bus:
 
 
 @dataclass
+class Stop:
+    name: str
+    eta: int  # in minutes, -1: 未發車, -3: 交管不停靠
+
+
+@dataclass
 class Route:
     id: str
     name: str
     gb: int
-    stations: list[str]
+    stops: List[Stop]
     buses: List[Bus]
 
 
@@ -51,7 +57,7 @@ def get_route(route_id, gb) -> Route:
 
     route_name = soup.select_one(
         "#plMapHeader > div:nth-child(2) > a:nth-child(1) > span").text
-    stations = []
+    stop_names = []
     etas = []
     buses = []
 
@@ -59,7 +65,7 @@ def get_route(route_id, gb) -> Route:
     while True:
         tags = soup.select(f"#block_{i} > div > span")
         if tags:
-            stations.append(tags[0].text)
+            stop_names.append(tags[0].text)
             i += 1
         else:
             break
@@ -88,9 +94,9 @@ def get_route(route_id, gb) -> Route:
             buses.append(Bus(
                 plate=plate,
                 from_station=i,
-                from_station_name=stations[i],
+                from_station_name=stop_names[i],
                 to_station=i + 1,
-                to_station_name=stations[i + 1],
+                to_station_name=stop_names[i + 1],
                 route_id=route_id,
                 route_name=route_name
             ))
@@ -99,6 +105,7 @@ def get_route(route_id, gb) -> Route:
         id=route_id,
         name=route_name,
         gb=gb,
-        stations=stations,
+        stops=[Stop(name=name, eta=eta)
+               for name, eta in zip(stop_names, etas)],
         buses=buses
     )
