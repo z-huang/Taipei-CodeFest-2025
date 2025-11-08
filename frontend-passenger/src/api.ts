@@ -30,18 +30,25 @@ export interface RouteETA {
  * 取得指定公車的名稱與站點列表
  */
 export async function getRouteInfo(routeId: string, gb: number): Promise<RouteInfo> {
-  // 移除尾隨斜杠，避免 301 重定向
-  const url = `${API_BASE_URL}/api/route_info?route_id=${encodeURIComponent(routeId)}&gb=${gb}`;
+  // 確保使用相對路徑，通過 Vite proxy
+  // 添加尾隨斜杠避免服務器 307 重定向
+  // 如果 API_BASE_URL 為空，使用相對路徑 /api/...
+  const url = API_BASE_URL 
+    ? `${API_BASE_URL}/api/route_info/?route_id=${encodeURIComponent(routeId)}&gb=${gb}`
+    : `/api/route_info/?route_id=${encodeURIComponent(routeId)}&gb=${gb}`;
   console.log('Fetching route info:', url);
   console.log('Full URL (window.location):', window.location.href);
   console.log('API_BASE_URL value:', API_BASE_URL);
   
   try {
     // 確保使用相對路徑時，請求會通過 Vite 代理
+    // 使用 'same-origin' 模式，因為通過 proxy 後請求是同源的
     const response = await fetch(url, {
       method: 'GET',
-      credentials: 'omit', // 避免 CORS 問題
-      mode: 'cors', // 允許 CORS
+      credentials: 'same-origin', // 通過 proxy 後是同源請求
+      headers: {
+        'Accept': 'application/json',
+      },
     });
     console.log('Response status:', response.status, response.statusText);
     console.log('Response headers:', Object.fromEntries(response.headers.entries()));
