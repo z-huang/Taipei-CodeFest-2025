@@ -19,12 +19,14 @@ yarn start
 Server will listen on `http://localhost:3000`.
 
 ### Endpoints
-- `GET /api/bus/:bus_id`
-- `GET /api/bus/plate/:plate_number`
-- `POST /api/bus/:bus_id/stops/:stop_id/board`
-- `POST /api/bus/:plate_number/stops/:stop_id/alight`
+- `GET /api/route_info/?route_id=&gb=`
+- `GET /api/route_info/plate/?plate=`
+- `POST /api/passenger/board/?route_id=&gb=&stop_id=`
+- `POST /api/passenger/alight/?plate=&stop_id=`
 
-Sample data lives in `data.js` (contains `307-1` and `202-2`, plates `ABC123`, `ZZZ999`).
+Sample data lives in `data.js`:
+- routes: `0100000100` (gb: 0), `0200000200` (gb: 1)
+- plates: `ABC123` → `0100000100` (gb 0), `ZZZ999` → `0200000200` (gb 1)
 
 ### Health check
 - `GET /health` → `{ ok: true }`
