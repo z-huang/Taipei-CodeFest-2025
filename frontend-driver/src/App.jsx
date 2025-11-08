@@ -29,6 +29,7 @@ export default function App() {
   const [plate, setPlate] = useState('')
   const [routeName, setRouteName] = useState('')
   const [direction, setDirection] = useState('')
+  const [routeInput, setRouteInput] = useState('')
 
   const [isRunningView, setIsRunningView] = useState(false) // header + status mode after confirm
   const [onboarded, setOnboarded] = useState(false)
@@ -65,6 +66,7 @@ export default function App() {
     const map = routeIdToDirectionName[currentRouteId] || {}
     return Object.entries(map).map(([gb, name]) => ({ gb, name }))
   }, [currentRouteId])
+  // datalist typing: routeName is only set when input matches a known route exactly
 
   useEffect(() => {
     return () => {
@@ -93,6 +95,8 @@ export default function App() {
       if (res.status === 200) {
         setOnboardingMessage('')
         setOnboarded(true)
+        // Start status polling ONLY after successful onboard
+        startStatusPolling()
         if (onboardRetryRef.current) {
           clearInterval(onboardRetryRef.current)
           onboardRetryRef.current = null
@@ -181,9 +185,7 @@ export default function App() {
     setOnboarded(false)
     setOnboardingMessage('')
     lastStopNameRef.current = ''
-    // start status polling right away
-    startStatusPolling()
-    // attempt onboard now and with retry logic
+    // attempt onboard now; status polling will begin only after success
     postOnboard().catch(() => void 0)
   }
 
@@ -201,6 +203,9 @@ export default function App() {
     setOnboardingMessage('')
     setDisplayStatus({ next_stop_name: '', board_count: 0, alight_count: 0 })
     lastStopNameRef.current = ''
+    setRouteName('')
+    setRouteInput('')
+    setDirection('')
   }
 
   const shouldFlash =
@@ -236,23 +241,28 @@ export default function App() {
 
             <div>
               <label className="block text-sm mb-2">2. 路線名稱</label>
-              <select
-                value={routeName}
+              <input
+                list="route-names"
+                value={routeInput}
                 onChange={(e) => {
-                  setRouteName(e.target.value)
-                  setDirection('') // reset direction when route changes
+                  const v = e.target.value
+                  setRouteInput(v)
+                  if (routeNameToCode[v]) {
+                    setRouteName(v)
+                    setDirection('')
+                  } else {
+                    setRouteName('')
+                    setDirection('')
+                  }
                 }}
-                className="w-full rounded-md border border-gray-300 px-3 py-3 bg-white focus:outline-none focus:ring-2 focus:ring-primary"
-              >
-                <option value="" disabled>
-                  請選擇路線
-                </option>
+                placeholder="輸入或選擇路線（可打字搜尋）"
+                className="w-full rounded-md border border-gray-300 px-3 py-3 focus:outline-none focus:ring-2 focus:ring-primary"
+              />
+              <datalist id="route-names">
                 {routeNames.map((name) => (
-                  <option key={name} value={name}>
-                    {name}
-                  </option>
+                  <option key={name} value={name} />
                 ))}
-              </select>
+              </datalist>
             </div>
 
             <div>
@@ -287,7 +297,7 @@ export default function App() {
         </main>
       ) : (
         <main
-          className={`mx-auto w-full max-w-screen-sm flex-1 px-4 py-8 safe-bottom transition-opacity ${
+          className={`mx-auto w-full max-w-screen-sm flex-1 px-4 py-8 safe-bottom transition-opacity flex flex-col justify-between ${
             shouldFlash ? 'animate-flash' : ''
           }`}
         >
@@ -297,14 +307,14 @@ export default function App() {
             </div>
           ) : null}
 
-          <div className="mt-10 text-center">
-            <div className="text-4xl md:text-5xl font-medium tracking-wide">
+          <div className="flex-1 min-h-0 flex items-center justify-center text-center">
+            <div className="text-5xl md:text-6xl font-medium tracking-wide leading-tight whitespace-nowrap overflow-hidden text-ellipsis">
               {displayStatus.next_stop_name || '—'}
             </div>
-            <div className="mt-6 text-base">
-              <div>預計上車人數：{displayStatus.board_count}</div>
-              <div className="mt-1">預計下車人數：{displayStatus.alight_count}</div>
-            </div>
+          </div>
+          <div className="mt-4 text-base text-center">
+            <div>預計上車人數：{displayStatus.board_count}</div>
+            <div className="mt-1">預計下車人數：{displayStatus.alight_count}</div>
           </div>
         </main>
       )}
