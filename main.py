@@ -10,6 +10,7 @@ from database import (
     increment_boarding,
     increment_alighting,
     get_route_demands,
+    delete_driver_route,
 )
 
 app = FastAPI()
@@ -127,6 +128,17 @@ async def get_bus_info(plate: str) -> BusInfoResponse:
         route_name=record["route_name"],
         stop_list=record["stop_list"],
     )
+
+
+@app.delete("/api/driver/delete/")
+async def delete_driver(plate: str) -> Response:
+    normalized_plate = _normalize_plate(plate)
+    deleted = delete_driver_route(normalized_plate)
+
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Bus not found")
+
+    return Response(status_code=204)
 
 
 @app.get("/api/route_demand/", response_model=RouteDemandResponse)

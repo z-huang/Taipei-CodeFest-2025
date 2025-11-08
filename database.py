@@ -135,6 +135,17 @@ def get_driver_route_by_plate(plate: str) -> Optional[DriverRouteRecord]:
     )
 
 
+def delete_driver_route(plate: str) -> bool:
+    """Delete a driver route by plate. Returns True if a row was removed."""
+    with _get_connection() as conn:
+        cursor = conn.execute(
+            "DELETE FROM driver_routes WHERE plate = ?",
+            (plate,),
+        )
+        conn.commit()
+        return cursor.rowcount > 0
+
+
 def ensure_route_stop_entries(route_id: str, gb: int, stop_list: List[str]) -> None:
     """Ensure every stop in the list has a demand row."""
     timestamp = datetime.utcnow().isoformat()
