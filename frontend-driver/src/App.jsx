@@ -219,7 +219,7 @@ export default function App() {
     setDirection('')
   }
 
-  const shouldFlash =
+  const isAlert =
     isRunningView &&
     (displayStatus.board_count > 0 || displayStatus.alight_count > 0)
 
@@ -317,7 +317,7 @@ export default function App() {
       ) : (
         <main
           className={`mx-auto w-full max-w-screen-sm flex-1 px-4 py-8 safe-bottom transition-opacity flex flex-col justify-between ${
-            shouldFlash ? 'animate-flash' : ''
+            isAlert ? 'bg-primary text-white' : 'bg-white text-black'
           }`}
         >
           {onboardingMessage ? (
