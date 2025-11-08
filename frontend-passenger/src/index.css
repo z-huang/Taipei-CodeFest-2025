@@ -1,0 +1,23 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  /* 字體設置：英文數字使用 Roboto，中文使用 PingFang */
+  /* 瀏覽器會自動根據字符選擇合適的字體 */
+  body {
+    font-family: 'Roboto', 'PingFang TC', 'PingFang SC', 'PingFang', -apple-system, 'Helvetica Neue', Arial, sans-serif;
+  }
+  
+  /* 確保所有元素都使用相同的字體堆疊 */
+  * {
+    font-family: 'Roboto', 'PingFang TC', 'PingFang SC', 'PingFang', -apple-system, 'Helvetica Neue', Arial, sans-serif;
+  }
+  
+  /* 確保藍色區塊的文字是白色 */
+  header.bg-\[#5AB4C5\] *,
+  header.bg-\[#5AB4C5\] p,
+  header.bg-\[#5AB4C5\] span {
+    color: white !important;
+  }
+}
