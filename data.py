@@ -2,10 +2,11 @@ from dataclasses import dataclass
 import requests
 from bs4 import BeautifulSoup
 from typing import List, Optional
+from utils import normalize_plate
+from utils import ROUTE_ID_TO_ROUTE_NAME
 import urllib3
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
-from utils import ROUTE_ID_TO_ROUTE_NAME
 @dataclass
 class Bus:
     plate: str
@@ -97,7 +98,7 @@ def get_route(route_id, gb) -> Route:
         for bus in st['bi'] or []:
             plate = bus['bn']
             buses.append(Bus(
-                plate=plate,
+                plate=normalize_plate(plate),
                 station_idx=i,
                 station_name=stop_names[i],
                 next_station_name=stop_names[i+1] if i + 1 < len(stop_names) else "",
@@ -108,7 +109,7 @@ def get_route(route_id, gb) -> Route:
         for bus in st['bo'] or []:
             plate = bus['bn']
             buses.append(Bus(
-                plate=plate,
+                plate=normalize_plate(plate),
                 station_idx=i,
                 station_name=stop_names[i],
                 next_station_name=stop_names[i+1] if i + 1 < len(stop_names) else "",

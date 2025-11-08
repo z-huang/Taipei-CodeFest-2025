@@ -1,3 +1,6 @@
+def normalize_plate(plate: str) -> str:
+    return plate.replace('-', '').upper()
+
 ROUTE_NAME_TO_ROUTE_ID = {
     "0東" : "0100000A00",
     "0南" : "0100000B00",
