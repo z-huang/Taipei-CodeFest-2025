@@ -92,7 +92,7 @@ export default function App() {
 
   async function postOnboard() {
     const routeId = routeNameToCode[routeName]
-    const url = `${API_BASE}/api/driver/onboard/?route_id=${encodeURIComponent(
+    const url = `${API_BASE}/api/driver/onboard?route_id=${encodeURIComponent(
       routeId
     )}&plate=${encodeURIComponent(plate.trim())}&gb=${encodeURIComponent(direction)}`
     try {
@@ -140,7 +140,7 @@ export default function App() {
   }
 
   async function fetchStatus() {
-    const url = `${API_BASE}/api/driver/status/?plate=${encodeURIComponent(plate.trim())}`
+    const url = `${API_BASE}/api/driver/status?plate=${encodeURIComponent(plate.trim())}`
     try {
       const res = await fetch(url)
       if (!res.ok) return
@@ -201,7 +201,7 @@ export default function App() {
   }
 
   async function handleOffboard() {
-    const url = `${API_BASE}/api/driver/offboard/?plate=${encodeURIComponent(plate.trim())}`
+    const url = `${API_BASE}/api/driver/offboard?plate=${encodeURIComponent(plate.trim())}`
     try {
       await fetch(url, { method: 'POST' })
     } catch {
