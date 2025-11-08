@@ -74,14 +74,14 @@ def get_route(route_id, gb) -> Route:
         "https://ebus.gov.taipei/EBus/GetStopDyns",
         headers={
             "Origin": "https://ebus.gov.taipei",
-            "Referer": "https://ebus.gov.taipei/EBus/VsSimpleMap?routeid=0100064500&amp;gb=0"
+            "Referer": url
         },
         verify=False,
         data={
             "__RequestVerificationToken": token,
             "X-Requested-With": "XMLHttpRequest",
-            "routeid": "0100064500",
-            "gb": "0"
+            "routeid": route_id,
+            "gb": gb
         },
         cookies=cookies
     )
