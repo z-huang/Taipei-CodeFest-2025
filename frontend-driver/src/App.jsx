@@ -146,18 +146,24 @@ export default function App() {
       if (!res.ok) return
       const data = await res.json()
       const nextName = data?.next_stop_name ?? ''
+      const boardCount = Number.isFinite(data?.board_count) ? data.board_count : 0
+      const alightCount = Number.isFinite(data?.alight_count) ? data.alight_count : 0
       // Always update latest data on screen
       setDisplayStatus({
         next_stop_name: nextName,
-        board_count: Number.isFinite(data?.board_count) ? data.board_count : 0,
-        alight_count: Number.isFinite(data?.alight_count) ? data.alight_count : 0
+        board_count: boardCount,
+        alight_count: alightCount
       })
-      if (nextName && nextName !== lastStopNameRef.current) {
+      if (
+        nextName &&
+        nextName !== lastStopNameRef.current &&
+        (boardCount > 0 || alightCount > 0)
+      ) {
         // flutter notify when stop changes (including first time)
         try {
           const payload = {
             name: 'notify',
-            data: { title: '公車', content: '到站了！' }
+            data: { title: '公車', content: '下一站停靠' }
           }
           // eslint-disable-next-line no-undef
           if (window.flutterObject && typeof window.flutterObject.postMessage === 'function') {
@@ -320,8 +326,8 @@ export default function App() {
             </div>
           ) : null}
 
-          <div className="flex-1 min-h-0 flex items-center justify-center text-center">
-            <div className="text-7xl md:text-7xl font-medium tracking-wide leading-tight whitespace-nowrap overflow-hidden text-ellipsis">
+          <div className="flex-1 min-h-0 flex items-center justify-center text-center overflow-hidden">
+            <div className="text-7xl md:text-7xl font-medium tracking-wide leading-tight break-words">
               {displayStatus.next_stop_name || '—'}
             </div>
           </div>
