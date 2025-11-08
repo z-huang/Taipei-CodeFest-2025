@@ -3,6 +3,20 @@
 @tailwind utilities;
 
 @layer base {
+  /* 移除所有頁面的 margin 和 padding */
+  html,
+  body {
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  
+  #root {
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100%;
+    height: 100%;
+  }
+  
   /* 字體設置：英文數字使用 Roboto，中文使用 PingFang */
   /* 瀏覽器會自動根據字符選擇合適的字體 */
   body {
@@ -19,5 +33,38 @@
   header.bg-\[#5AB4C5\] p,
   header.bg-\[#5AB4C5\] span {
     color: white !important;
+  }
+  
+  /* 確保 QR Code 掃描器的 video 元素正確顯示 */
+  #qr-reader video {
+    display: block !important;
+    width: 100% !important;
+    height: 100% !important;
+    object-fit: cover !important;
+    position: relative !important;
+    background-color: transparent !important;
+  }
+  
+  /* 隱藏可能的播放器控制項 */
+  #qr-reader video::-webkit-media-controls,
+  #qr-reader video::-webkit-media-controls-panel,
+  #qr-reader video::-webkit-media-controls-play-button,
+  #qr-reader video::-webkit-media-controls-timeline,
+  #qr-reader video::-webkit-media-controls-current-time-display,
+  #qr-reader video::-webkit-media-controls-time-remaining-display,
+  #qr-reader video::-webkit-media-controls-mute-button,
+  #qr-reader video::-webkit-media-controls-volume-slider,
+  #qr-reader video::-webkit-media-controls-fullscreen-button {
+    display: none !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+  }
+  
+  /* 隱藏可能的播放器覆蓋層 */
+  #qr-reader [class*="control"],
+  #qr-reader [class*="player"],
+  #qr-reader [id*="control"],
+  #qr-reader [id*="player"] {
+    display: none !important;
   }
 }

@@ -5,13 +5,6 @@ export default {
     "./src/**/*.{js,ts,jsx,tsx}",
   ],
   theme: {
-    extend: {},
-  },
-  plugins: [],
-}
-
-module.exports = {
-  theme: {
     extend: {
       animation: {
         'scan-line': 'scan 2s ease-in-out infinite',
@@ -24,5 +17,6 @@ module.exports = {
         }
       }
     }
-  }
+  },
+  plugins: [],
 }

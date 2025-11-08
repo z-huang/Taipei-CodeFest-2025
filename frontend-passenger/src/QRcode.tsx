@@ -24,14 +24,37 @@ interface QRScannerPageProps {
 export default function QRScannerPage({ onNavigate }: QRScannerPageProps) {
   const readerId = "qr-reader";
   const qrRef = useRef<Html5Qrcode | null>(null);
+  const isMountedRef = useRef(true);
   const [scanning, setScanning] = useState(false);
   const [decoded, setDecoded] = useState<string>("");
   const [errMsg, setErrMsg] = useState<string>("");
   const [loading, setLoading] = useState(false);
 
+  // 向 Flutter WebView 發送消息
+  function sendMessageToFlutter(name: string, data: any = null) {
+    try {
+      // 檢查是否在 Flutter WebView 環境中
+      const flutterObject = (window as any).flutterObject || (window as any).flutter_inappwebview;
+      
+      if (flutterObject && typeof flutterObject.postMessage === 'function') {
+        flutterObject.postMessage(JSON.stringify({
+          name,
+          data
+        }));
+        console.log('[Flutter] Message sent:', name, data);
+      } else {
+        console.log('[Flutter] flutterObject not available, skipping message');
+      }
+    } catch (error) {
+      console.error('[Flutter] Failed to send message:', error);
+    }
+  }
+
   // stop scanner on unmount
   useEffect(() => {
+    isMountedRef.current = true;
     return () => {
+      isMountedRef.current = false;
       if (qrRef.current) {
         try { qrRef.current.stop(); qrRef.current.clear(); } catch {}
       }
@@ -49,31 +72,83 @@ export default function QRScannerPage({ onNavigate }: QRScannerPageProps) {
     }
   }, []);
 
+  // 頁面載入時自動啟動相機
+  useEffect(() => {
+    // 延遲一點時間確保 DOM 已準備好
+    const timer = setTimeout(() => {
+      if (isMountedRef.current) {
+        startScan().catch(err => {
+          if (isMountedRef.current) {
+            console.error('自動啟動相機失敗:', err);
+          }
+        });
+      }
+    }, 300); // 稍微延長等待時間，確保容器元素已渲染
+
+    return () => {
+      clearTimeout(timer);
+    };
+  }, []); // 只在組件掛載時執行一次
+
   // 修復 video 元素顯示問題（針對 WebView）
   function fixVideoElementDisplay() {
     const containerElement = document.getElementById(readerId);
     if (!containerElement) return;
 
+    // 確保容器有正確的定位和樣式
+    if (containerElement instanceof HTMLElement) {
+      containerElement.style.position = 'relative';
+      containerElement.style.overflow = 'hidden';
+      containerElement.style.display = 'block';
+    }
+
+    // 修復 video 元素的函數
+    const fixVideo = (videoElement: HTMLVideoElement) => {
+      // 設置 video 元素屬性，確保正確顯示相機串流
+      videoElement.setAttribute('autoplay', 'true');
+      videoElement.setAttribute('playsinline', 'true');
+      videoElement.setAttribute('muted', 'true');
+      videoElement.setAttribute('webkit-playsinline', 'true');
+      videoElement.setAttribute('x5-playsinline', 'true');
+      videoElement.setAttribute('x5-video-player-type', 'h5');
+      videoElement.setAttribute('x5-video-player-fullscreen', 'false');
+      
+      // 移除可能導致播放器 UI 的屬性
+      videoElement.removeAttribute('controls');
+      videoElement.removeAttribute('poster');
+      
+      // 設置樣式，確保正確顯示在容器內
+      videoElement.style.display = 'block';
+      videoElement.style.width = '100%';
+      videoElement.style.height = '100%';
+      videoElement.style.objectFit = 'cover';
+      videoElement.style.position = 'relative';
+      videoElement.style.top = 'auto';
+      videoElement.style.left = 'auto';
+      videoElement.style.zIndex = '1';
+      videoElement.style.margin = '0';
+      videoElement.style.padding = '0';
+      videoElement.style.backgroundColor = 'transparent';
+      
+      // 確保 video 元素播放（如果是相機串流）
+      if (videoElement.srcObject) {
+        videoElement.play().catch(err => {
+          console.warn('Video play failed:', err);
+        });
+      }
+      
+      // 隱藏任何播放器控制 UI（針對某些 WebView）
+      const controls = videoElement.parentElement?.querySelectorAll('[class*="control"], [class*="player"], [id*="control"], [id*="player"]');
+      controls?.forEach(el => {
+        (el as HTMLElement).style.display = 'none';
+      });
+    };
+
     // 使用 MutationObserver 監聽 video 元素的創建
     const observer = new MutationObserver(() => {
       const videoElement = containerElement.querySelector('video') as HTMLVideoElement;
       if (videoElement) {
-        // 確保 video 元素可見且正確顯示
-        videoElement.style.display = 'block';
-        videoElement.style.width = '100%';
-        videoElement.style.height = '100%';
-        videoElement.style.objectFit = 'cover';
-        videoElement.style.position = 'absolute';
-        videoElement.style.top = '0';
-        videoElement.style.left = '0';
-        videoElement.style.zIndex = '1';
-        
-        // 確保容器有正確的定位
-        if (containerElement instanceof HTMLElement) {
-          containerElement.style.position = 'relative';
-          containerElement.style.overflow = 'hidden';
-        }
-        
+        fixVideo(videoElement);
         // 停止觀察，因為已經找到並修復了
         observer.disconnect();
       }
@@ -88,17 +163,11 @@ export default function QRScannerPage({ onNavigate }: QRScannerPageProps) {
     // 立即檢查一次（可能 video 已經存在）
     const existingVideo = containerElement.querySelector('video') as HTMLVideoElement;
     if (existingVideo) {
-      existingVideo.style.display = 'block';
-      existingVideo.style.width = '100%';
-      existingVideo.style.height = '100%';
-      existingVideo.style.objectFit = 'cover';
-      existingVideo.style.position = 'absolute';
-      existingVideo.style.top = '0';
-      existingVideo.style.left = '0';
-      existingVideo.style.zIndex = '1';
+      fixVideo(existingVideo);
       if (containerElement instanceof HTMLElement) {
         containerElement.style.position = 'relative';
         containerElement.style.overflow = 'hidden';
+        containerElement.style.display = 'block';
       }
       observer.disconnect();
     }
@@ -142,13 +211,15 @@ export default function QRScannerPage({ onNavigate }: QRScannerPageProps) {
         }
       }
 
-      // 嘗試獲取相機權限
+      // 嘗試獲取相機權限（只在第一次檢查時創建測試 stream）
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ 
           video: { facingMode: 'environment' } 
         });
         // 立即停止測試串流
         stream.getTracks().forEach(track => track.stop());
+        // 等待 stream 完全釋放（避免與後續的實際使用衝突）
+        await new Promise(resolve => setTimeout(resolve, 200));
         return { hasPermission: true };
       } catch (permErr: any) {
         if (permErr.name === 'NotAllowedError' || permErr.name === 'PermissionDeniedError') {
@@ -188,15 +259,20 @@ export default function QRScannerPage({ onNavigate }: QRScannerPageProps) {
     if (scanning && qrRef.current) {
       await stopScan();
       // 等待資源完全釋放
-      await new Promise(resolve => setTimeout(resolve, 200));
+      await new Promise(resolve => setTimeout(resolve, 300));
     }
     
-    // 先檢查權限
-    const permissionCheck = await checkCameraPermissions();
-    if (!permissionCheck.hasPermission) {
-      setErrMsg(permissionCheck.error || "無法啟動相機。請檢查權限設定。");
-      setScanning(false);
-      return;
+    // 先檢查權限（只在第一次或權限可能改變時檢查）
+    // 如果已經有實例且正在運行，跳過權限檢查
+    if (!qrRef.current || !scanning) {
+      const permissionCheck = await checkCameraPermissions();
+      if (!permissionCheck.hasPermission) {
+        setErrMsg(permissionCheck.error || "無法啟動相機。請檢查權限設定。");
+        setScanning(false);
+        return;
+      }
+      // 等待權限檢查的 stream 完全釋放（避免第一次啟動失敗）
+      await new Promise(resolve => setTimeout(resolve, 400));
     }
 
     try {
@@ -204,6 +280,10 @@ export default function QRScannerPage({ onNavigate }: QRScannerPageProps) {
       const containerElement = document.getElementById(readerId);
       if (containerElement) {
         containerElement.innerHTML = '';
+        // 確保容器樣式正確
+        containerElement.style.position = 'relative';
+        containerElement.style.overflow = 'hidden';
+        containerElement.style.display = 'block';
       }
       
       // 重新創建實例（確保乾淨的狀態）
@@ -241,10 +321,16 @@ export default function QRScannerPage({ onNavigate }: QRScannerPageProps) {
       );
       setScanning(true);
       
-      // 修復 video 元素顯示（針對 WebView）
+      // 修復 video 元素顯示（針對 WebView）- 多次嘗試確保成功
       setTimeout(() => {
         fixVideoElementDisplay();
-      }, 100);
+      }, 50);
+      setTimeout(() => {
+        fixVideoElementDisplay();
+      }, 200);
+      setTimeout(() => {
+        fixVideoElementDisplay();
+      }, 500);
     } catch (err: any) {
       // fallback: try default camera without exact env constraint
       try {
@@ -263,10 +349,16 @@ export default function QRScannerPage({ onNavigate }: QRScannerPageProps) {
         );
         setScanning(true);
         
-        // 修復 video 元素顯示（針對 WebView）
+        // 修復 video 元素顯示（針對 WebView）- 多次嘗試確保成功
         setTimeout(() => {
           fixVideoElementDisplay();
-        }, 100);
+        }, 50);
+        setTimeout(() => {
+          fixVideoElementDisplay();
+        }, 200);
+        setTimeout(() => {
+          fixVideoElementDisplay();
+        }, 500);
       } catch (e: any) {
         // 提供更詳細的錯誤訊息
         let errorMsg = "無法啟動相機。";
@@ -380,6 +472,9 @@ export default function QRScannerPage({ onNavigate }: QRScannerPageProps) {
           throw new Error('找不到對應的站牌');
         }
         
+        // 向 Flutter 發送掃描成功消息
+        sendMessageToFlutter('bus_qr_code_scan', null);
+        
         // Navigate to board page
         if (onNavigate) {
           onNavigate({
@@ -407,6 +502,9 @@ export default function QRScannerPage({ onNavigate }: QRScannerPageProps) {
         // Fetch route info by plate
         const routeInfo = await getRouteInfoByPlate(plate);
         
+        // 向 Flutter 發送掃描成功消息
+        sendMessageToFlutter('bus_qr_code_scan', null);
+        
         // Navigate to alight page
         if (onNavigate) {
           onNavigate({
@@ -430,10 +528,10 @@ export default function QRScannerPage({ onNavigate }: QRScannerPageProps) {
   }
 
   return (
-    <div className="min-h-screen bg-[#E3E7E9] flex flex-col">
+    <div className="fixed inset-0 h-screen w-screen bg-[#E3E7E9] flex flex-col overflow-hidden">
       {/* Top banner */}
-      <header className="bg-[#71C5D5] text-white" style={{ backgroundColor: '#71C5D5' }}>
-        <div className="max-w-md mx-auto px-5 py-6 text-center" style={{ color: 'white' }}>
+      <header className="bg-[#71C5D5] text-white flex-shrink-0" style={{ backgroundColor: '#71C5D5' }}>
+        <div className="max-w-md mx-auto px-5 py-4 text-center" style={{ color: 'white' }}>
           <p className="text-2xl font-bold leading-tight" style={{ color: 'white' }}>哈囉！乘客！</p>
           <p className="leading-tight" style={{ color: 'white' }}>Dear Passenger,</p>
           <p className="mt-2 leading-tight" style={{ color: 'white' }}>請掃描公車站QR Code</p>
@@ -442,15 +540,15 @@ export default function QRScannerPage({ onNavigate }: QRScannerPageProps) {
       </header>
 
       {/* Scanner area */}
-      <main className="flex-1 max-w-md w-full mx-auto px-5 py-6 overflow-y-auto">
-        <div className="relative rounded-xl overflow-hidden bg-black/60">
+      <main className="flex-1 max-w-md w-full mx-auto px-5 py-3 overflow-y-auto flex flex-col min-h-0">
+        <div className="relative rounded-xl overflow-hidden bg-black/60 flex-1 min-h-0">
           {/* Camera feed container the library will use */}
           <div 
             id={readerId} 
-            className="aspect-[4/3] w-full bg-black/40"
+            className="w-full h-full bg-black/40"
             style={{
               position: 'relative',
-              minHeight: '300px',
+              minHeight: '200px',
               overflow: 'hidden'
             }}
           />
@@ -472,49 +570,28 @@ export default function QRScannerPage({ onNavigate }: QRScannerPageProps) {
 
         {/* Loading indicator */}
         {loading && (
-          <div className="mt-4 rounded-xl bg-white border border-[#5AB4C5] text-[#5AB4C5] p-3 text-sm shadow text-center">
+          <div className="mt-3 rounded-xl bg-white border border-[#5AB4C5] text-[#5AB4C5] p-3 text-sm shadow text-center flex-shrink-0">
             正在處理 QR Code...
           </div>
         )}
 
         {/* Result / Error */}
         {decoded && !loading && (
-          <div className="mt-4 rounded-xl bg-white p-3 text-sm break-words shadow">
+          <div className="mt-3 rounded-xl bg-white p-3 text-sm break-words shadow flex-shrink-0">
             <div className="font-semibold mb-1">掃描結果</div>
             <div className="text-black">{decoded}</div>
           </div>
         )}
         {errMsg && (
-          <div className="mt-4 rounded-xl bg-white border border-red-200 text-red-600 p-3 text-sm shadow whitespace-pre-line">
+          <div className="mt-3 rounded-xl bg-white border border-red-200 text-red-600 p-3 text-sm shadow whitespace-pre-line flex-shrink-0">
             {errMsg}
           </div>
         )}
       </main>
 
-      {/* Bottom Button Bar - Fixed to bottom, 1/5 of screen height */}
-      {/* <footer className="bg-[#5AB4C5] mt-auto h-[20vh] flex items-center">
-        <div className="max-w-md w-30 mx-auto px-5">
-          {!scanning ? (
-            <button
-              onClick={startScan}
-              className="w-30 rounded-3xl border border-black/20 bg-[#E3E7E9] text-black px-6 font-medium shadow hover:opacity-90 active:translate-y-[1px]"
-              style={{ paddingTop: '1.75rem', paddingBottom: '1.75rem', fontSize: '1.2rem' }}
-            >
-              Scan the QRCode
-            </button>
-          ) : (
-            <button
-              onClick={stopScan}
-              className="w-30 rounded-3xl border border-gray-300 bg-[#E3E7E9] text-black px-6 font-medium shadow hover:opacity-90 active:translate-y-[1px]"
-              style={{ paddingTop: '1.75rem', paddingBottom: '1.75rem', fontSize: '1.2rem' }}
-            >
-              Stop scanning
-            </button>
-          )}
-        </div>
-      </footer> */}
-      <footer className="bg-[#5AB4C5] mt-auto h-[22vh] flex items-center">
-        <div className="max-w-md mx-auto px-5 w-half">
+      {/* Bottom Button Bar - Fixed to bottom */}
+      <footer className="bg-[#5AB4C5] flex-shrink-0 h-[22vh] flex items-center">
+        <div className="max-w-md mx-auto px-5 w-full">
             {!scanning ? (
             <CuteButton onClick={startScan} label="Scan the QRCode" size="xl" />
             ) : (
