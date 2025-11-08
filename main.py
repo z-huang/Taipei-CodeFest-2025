@@ -201,12 +201,13 @@ async def get_route_demand(route_id: str, gb: int) -> RouteDemandResponse:
 @app.get("/api/driver/status/", response_model=DriverStatusResponse)
 async def get_driver_status(plate: str) -> DriverStatusResponse:
     normalized_plate = normalize_plate(plate)
-    record = db.get_driver_route_by_plate(normalized_plate)
-    if record is None:
+    driver_route = db.get_driver_route_by_plate(normalized_plate)
+    if driver_route is None:
         raise HTTPException(status_code=404, detail="Bus not found")
+
+    route_id = driver_route["route_id"]
+    gb = driver_route["gb"]
     
-    route_id = record["route_id"]
-    gb = record["gb"]
     route = get_route(route_id, gb)
     bus = route.get_bus_by_plate(normalized_plate)
 
@@ -214,7 +215,6 @@ async def get_driver_status(plate: str) -> DriverStatusResponse:
         raise HTTPException(status_code=404, detail="Bus not found")
 
     route_demand = db.query_route_demand(route_id, gb, bus.station_idx + 1)
-    db.reset_stop_counts(bus.route_id, record["gb"], bus.station_idx + 1)
 
     return DriverStatusResponse(
         next_stop_name=bus.next_station_name,
