@@ -29,7 +29,7 @@ export default function App() {
   const [plate, setPlate] = useState('')
   const [routeName, setRouteName] = useState('')
   const [direction, setDirection] = useState('')
-  const [routeInput, setRouteInput] = useState('')
+  const [routeQuery, setRouteQuery] = useState('')
 
   const [isRunningView, setIsRunningView] = useState(false) // header + status mode after confirm
   const [onboarded, setOnboarded] = useState(false)
@@ -66,7 +66,12 @@ export default function App() {
     const map = routeIdToDirectionName[currentRouteId] || {}
     return Object.entries(map).map(([gb, name]) => ({ gb, name }))
   }, [currentRouteId])
-  // datalist typing: routeName is only set when input matches a known route exactly
+  const filteredRouteNames = useMemo(() => {
+    const normalize = (s) => s.replace(/\s+/g, '').toLowerCase()
+    const q = normalize(routeQuery)
+    if (!q) return routeNames
+    return routeNames.filter((name) => normalize(name).includes(q))
+  }, [routeNames, routeQuery])
 
   useEffect(() => {
     return () => {
@@ -204,7 +209,7 @@ export default function App() {
     setDisplayStatus({ next_stop_name: '', board_count: 0, alight_count: 0 })
     lastStopNameRef.current = ''
     setRouteName('')
-    setRouteInput('')
+    setRouteQuery('')
     setDirection('')
   }
 
@@ -242,27 +247,35 @@ export default function App() {
             <div>
               <label className="block text-sm mb-2">2. 路線名稱</label>
               <input
-                list="route-names"
-                value={routeInput}
-                onChange={(e) => {
-                  const v = e.target.value
-                  setRouteInput(v)
-                  if (routeNameToCode[v]) {
-                    setRouteName(v)
-                    setDirection('')
-                  } else {
-                    setRouteName('')
-                    setDirection('')
-                  }
-                }}
-                placeholder="輸入或選擇路線（可打字搜尋）"
+                value={routeQuery}
+                onChange={(e) => setRouteQuery(e.target.value)}
+                placeholder="搜尋路線（例如 307、紅3、幹線）"
                 className="w-full rounded-md border border-gray-300 px-3 py-3 focus:outline-none focus:ring-2 focus:ring-primary"
               />
-              <datalist id="route-names">
-                {routeNames.map((name) => (
-                  <option key={name} value={name} />
-                ))}
-              </datalist>
+              <select
+                value={routeName}
+                onChange={(e) => {
+                  setRouteName(e.target.value)
+                  setDirection('') // reset direction when route changes
+                  if (e.target.value) setRouteQuery(e.target.value)
+                }}
+                className="mt-2 w-full rounded-md border border-gray-300 px-3 py-3 bg-white focus:outline-none focus:ring-2 focus:ring-primary"
+              >
+                <option value="" disabled>
+                  請選擇路線
+                </option>
+                {filteredRouteNames.length === 0 ? (
+                  <option value="" disabled>
+                    無符合選項
+                  </option>
+                ) : (
+                  filteredRouteNames.map((name) => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))
+                )}
+              </select>
             </div>
 
             <div>
@@ -308,7 +321,7 @@ export default function App() {
           ) : null}
 
           <div className="flex-1 min-h-0 flex items-center justify-center text-center">
-            <div className="text-5xl md:text-6xl font-medium tracking-wide leading-tight whitespace-nowrap overflow-hidden text-ellipsis">
+            <div className="text-7xl md:text-7xl font-medium tracking-wide leading-tight whitespace-nowrap overflow-hidden text-ellipsis">
               {displayStatus.next_stop_name || '—'}
             </div>
           </div>
