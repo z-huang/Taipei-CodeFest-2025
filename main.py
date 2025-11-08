@@ -1,8 +1,8 @@
+import asyncio
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
-from contextlib import asynccontextmanager
-import threading
-import time
 
 from data import get_route
 from models import *
@@ -11,7 +11,7 @@ from utils import normalize_plate
 
 db: DriverRoutesDB
 
-def background_task():
+async def background_task() -> None:
     while True:
         try:
             active_routes = db.get_active_routes()
@@ -21,21 +21,26 @@ def background_task():
                 for bus in route.buses:
                     if bus.on_station:
                         demand = db.query_route_demand(route_id, gb, bus.station_idx)
-                        if demand and demand['board_count'] > 0:
+                        if demand and demand["board_count"] > 0:
                             db.reset_board_count(route_id, gb, bus.station_idx)
                             print(f"Reset board count for route {route_id} {gb} stop {bus.station_idx}")
-        except Exception as e:
-            print(f"Error in background task: {e}")
-        time.sleep(5)
+        except Exception as exc:
+            print(f"Error in background task: {exc}")
+        await asyncio.sleep(5)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     global db
     db = DriverRoutesDB()
-    # 啟動後台線程
-    thread = threading.Thread(target=background_task, daemon=True)
-    thread.start()
-    yield
+    task = asyncio.create_task(background_task())
+    try:
+        yield
+    finally:
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
 
 app = FastAPI(lifespan=lifespan)
 
@@ -52,7 +57,7 @@ async def root():
     return {"message": "Hello World"}
 
 
-@app.get(f"/api/route_info", response_model=RouteInfoResponse)
+@app.get(f"/api/route_info/", response_model=RouteInfoResponse)
 async def fetch_route_info(route_id: str, gb: int) -> RouteInfoResponse:
     route = get_route(route_id, gb)
 
@@ -67,7 +72,7 @@ async def fetch_route_info(route_id: str, gb: int) -> RouteInfoResponse:
     )
 
 
-@app.post("/api/driver/onboard", response_model=BusInfoResponse)
+@app.post("/api/driver/onboard/", response_model=BusInfoResponse)
 async def submit_driver_route(route_id: str, plate: str, gb: int) -> BusInfoResponse:
     normalized_plate = normalize_plate(plate)
     route = get_route(route_id, gb)
@@ -94,7 +99,7 @@ async def submit_driver_route(route_id: str, plate: str, gb: int) -> BusInfoResp
     )
 
 
-@app.post("/api/passenger/board")
+@app.post("/api/passenger/board/")
 async def passenger_board(route_id: str, gb: int, stop_id: int) -> Response:
     route = get_route(route_id, gb)
 
@@ -117,7 +122,7 @@ async def passenger_board(route_id: str, gb: int, stop_id: int) -> Response:
     return Response(status_code=200)
 
 
-@app.post("/api/passenger/alight")
+@app.post("/api/passenger/alight/")
 async def passenger_alight(plate: str, stop_id: int) -> Response:
     normalized_plate = normalize_plate(plate)
     record = db.get_driver_route_by_plate(normalized_plate)
@@ -147,7 +152,7 @@ async def passenger_status(route_id: str, gb: int, stop_id: int) -> PassengerSta
     return PassengerStatusResponse(arriving=arriving)
 
 
-@app.get("/api/route_info/plate", response_model=BusInfoResponse)
+@app.get("/api/route_info/plate/", response_model=BusInfoResponse)
 async def get_bus_info(plate: str) -> BusInfoResponse:
     normalized_plate = normalize_plate(plate)
     record = db.get_driver_route_by_plate(normalized_plate)
@@ -164,7 +169,7 @@ async def get_bus_info(plate: str) -> BusInfoResponse:
     )
 
 
-@app.post("/api/driver/offboard")
+@app.post("/api/driver/offboard/")
 async def delete_driver(plate: str) -> Response:
     normalized_plate = normalize_plate(plate)
     deleted = db.delete_driver_route(normalized_plate)
@@ -175,7 +180,7 @@ async def delete_driver(plate: str) -> Response:
     return Response(status_code=200)
 
 
-@app.get("/api/route_demand", response_model=RouteDemandResponse)
+@app.get("/api/route_demand/", response_model=RouteDemandResponse)
 async def get_route_demand(route_id: str, gb: int) -> RouteDemandResponse:
     demand_rows = db.query_route_demands(route_id, gb)
 
@@ -223,7 +228,7 @@ async def get_driver_status(plate: str) -> DriverStatusResponse:
     )
 
 
-@app.get("/api/route_info/eta")
+@app.get("/api/route_info/eta/")
 async def get_eta(route_id: str, gb: int) -> EtaResponse:
     route = get_route(route_id, gb)
     if not route.stops:
