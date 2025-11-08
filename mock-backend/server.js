@@ -1,6 +1,6 @@
 import express from 'express';
 import cors from 'cors';
-import { busesById, busesByPlate } from './data.js';
+import { routesByIdGb, plates } from './data.js';
 
 const app = express();
 const PORT = process.env.PORT ? Number(process.env.PORT) : 3000;
@@ -13,61 +13,86 @@ app.get('/health', (_req, res) => {
   res.json({ ok: true });
 });
 
-// GET /api/bus/:bus_id
-app.get('/api/bus/:bus_id', (req, res) => {
-  const { bus_id } = req.params;
-  const data = busesById[bus_id];
+// GET /api/route_info/?route_id=&gb=
+app.get('/api/route_info/', (req, res) => {
+  const route_id = String(req.query.route_id || '');
+  const gb = Number(req.query.gb);
+  if (!route_id || !Number.isFinite(gb)) {
+    return res.status(400).json({ message: 'missing route_id or gb' });
+  }
+  const key = `${route_id}:${gb}`;
+  const data = routesByIdGb[key];
   if (!data) {
-    return res.status(404).json({ message: 'bus_id not found' });
+    return res.status(404).json({ message: 'route not found' });
   }
   return res.json(data);
 });
 
-// GET /api/bus/plate/:plate_number
-app.get('/api/bus/plate/:plate_number', (req, res) => {
-  const { plate_number } = req.params;
-  const key = String(plate_number).toUpperCase();
-  const data = busesByPlate[key];
-  if (!data) {
-    return res.status(404).json({ message: 'plate_number not found' });
+// GET /api/route_info/plate/?plate=
+app.get('/api/route_info/plate/', (req, res) => {
+  const plateRaw = String(req.query.plate || '');
+  if (!plateRaw) {
+    return res.status(400).json({ message: 'missing plate' });
   }
-  return res.json(data);
+  const key = plateRaw.toUpperCase();
+  const plateInfo = plates[key];
+  if (!plateInfo) {
+    return res.status(404).json({ message: 'plate not found' });
+  }
+  const routeKey = `${plateInfo.route_id}:${plateInfo.gb}`;
+  const route = routesByIdGb[routeKey];
+  if (!route) {
+    return res.status(404).json({ message: 'route not found for plate' });
+  }
+  return res.json({
+    plate_id: plateInfo.plate_id,
+    route_id: route.route_id,
+    gb: route.gb,
+    route_name: route.route_name,
+    stop_list: route.stop_list
+  });
 });
 
-// POST /api/bus/:bus_id/stops/:stop_id/board
-app.post('/api/bus/:bus_id/stops/:stop_id/board', (req, res) => {
-  const { bus_id, stop_id } = req.params;
-  const stopNum = Number(stop_id);
-  if (!busesById[bus_id]) {
-    return res.status(404).json({ message: 'bus_id not found' });
+// POST /api/passenger/board/?route_id=&gb=&stop_id=
+app.post('/api/passenger/board/', (req, res) => {
+  const route_id = String(req.query.route_id || '');
+  const gb = Number(req.query.gb);
+  const stop_id = Number(req.query.stop_id);
+  if (!route_id || !Number.isFinite(gb) || !Number.isFinite(stop_id)) {
+    return res.status(400).json({ message: 'missing route_id, gb or stop_id' });
   }
-  if (!Number.isFinite(stopNum) || stopNum <= 0) {
-    return res.status(400).json({ message: 'invalid stop_id' });
+  const key = `${route_id}:${gb}`;
+  const route = routesByIdGb[key];
+  if (!route) {
+    return res.status(404).json({ message: 'route not found' });
   }
-  const stops = busesById[bus_id].stop_list || [];
-  if (stopNum > stops.length) {
+  if (stop_id <= 0 || stop_id > (route.stop_list?.length || 0)) {
     return res.status(404).json({ message: 'stop_id not found' });
   }
-  return res.status(200).json({ status: 'ok', action: 'board', bus_id, stop_id: stopNum });
+  return res.status(200).json({ status: 'ok', action: 'board', route_id, gb, stop_id });
 });
 
-// POST /api/bus/:plate_number/stops/:stop_id/alight
-app.post('/api/bus/:plate_number/stops/:stop_id/alight', (req, res) => {
-  const { plate_number, stop_id } = req.params;
-  const key = String(plate_number).toUpperCase();
-  const stopNum = Number(stop_id);
-  const bus = busesByPlate[key];
-  if (!bus) {
-    return res.status(404).json({ message: 'plate_number not found' });
+// POST /api/passenger/alight/?plate=&stop_id=
+app.post('/api/passenger/alight/', (req, res) => {
+  const plateRaw = String(req.query.plate || '');
+  const stop_id = Number(req.query.stop_id);
+  if (!plateRaw || !Number.isFinite(stop_id)) {
+    return res.status(400).json({ message: 'missing plate or stop_id' });
   }
-  if (!Number.isFinite(stopNum) || stopNum <= 0) {
-    return res.status(400).json({ message: 'invalid stop_id' });
+  const key = plateRaw.toUpperCase();
+  const plateInfo = plates[key];
+  if (!plateInfo) {
+    return res.status(404).json({ message: 'plate not found' });
   }
-  const stops = bus.stop_list || [];
-  if (stopNum > stops.length) {
+  const routeKey = `${plateInfo.route_id}:${plateInfo.gb}`;
+  const route = routesByIdGb[routeKey];
+  if (!route) {
+    return res.status(404).json({ message: 'route not found for plate' });
+  }
+  if (stop_id <= 0 || stop_id > (route.stop_list?.length || 0)) {
     return res.status(404).json({ message: 'stop_id not found' });
   }
-  return res.status(200).json({ status: 'ok', action: 'alight', plate_number: key, stop_id: stopNum });
+  return res.status(200).json({ status: 'ok', action: 'alight', plate: key, stop_id });
 });
 
 app.use((err, _req, res, _next) => {
